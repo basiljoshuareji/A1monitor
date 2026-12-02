@@ -1,0 +1,314 @@
+using A1.Monitor.Core.Alarms;
+using A1.Monitor.Core.Data;
+using A1.Monitor.Core.Device;
+using A1.Monitor.Core.Live;
+using A1.Monitor.Core.Samples;
+using Microsoft.Extensions.Hosting;
+using Serilog;
+
+namespace A1.Monitor.Infrastructure.Services;
+
+//////////////////////////////////////////////////////////////////////////
+/// <summary>
+/// The single acquisition loop: poll the device, build a sample, check the
+/// alarms, push to the UI and save to the database.
+/// </summary>
+/// <remarks>
+/// One loop, no queue and no buffer (CLAUDE.md). Once per acquisition interval
+/// (1 to 5 s, read fresh every cycle so a change takes effect at once) it asks
+/// the device for temperature and pressure, builds the Sample, lets the
+/// AlarmEngine compare it with the user's thresholds, pushes the sample and
+/// alarm changes to the UI, then saves them. Order and failure rules:
+/// alarm rows are saved first (they are rare), the sample is pushed to the UI
+/// before it is saved, and every database call is wrapped in try/catch with a
+/// short timeout (FR-DAT-05): when the database is down the live view and the
+/// alarms carry on, the user gets one warning, and saving is retried every
+/// few seconds. A bad or missing reading is logged, counted and skipped
+/// (FR-ACQ-05); after several in a row the user is told once. When the
+/// connection closes, open alarms are closed. No exception ends the loop.
+/// </remarks>
+//////////////////////////////////////////////////////////////////////////
+public sealed class AcquisitionService : BackgroundService
+{
+    private readonly DeviceSessionService _session;
+    private readonly SettingsService _settings;
+    private readonly AlarmEngine _alarmEngine;
+    private readonly ISampleRepository _samples;
+    private readonly IAlarmRepository _alarms;
+    private readonly ILiveNotifier _notifier;
+    private readonly LiveState _liveState;
+    private readonly ILogger _logger;
+    private readonly TimeProvider _time;
+    private readonly AcquisitionOptions _options;
+
+    private int _consecutiveFailures;
+    private bool _failureNoticeSent;
+    private bool _databaseAvailable = true;
+    private DateTimeOffset _nextDatabaseAttempt = DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// Creates the service. It starts polling when the host starts it.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="session">The device session.</param>
+    /// <param name="settings">The settings service (thresholds and rate).</param>
+    /// <param name="alarmEngine">The alarm engine; one instance for the whole run.</param>
+    /// <param name="samples">Where samples are saved.</param>
+    /// <param name="alarms">Where alarms are saved.</param>
+    /// <param name="notifier">Sends live events to the UI.</param>
+    /// <param name="liveState">The state that pages read when they load.</param>
+    /// <param name="logger">The Serilog logger.</param>
+    /// <param name="timeProvider">The clock; null uses the system clock.</param>
+    /// <param name="options">Timing options; null uses the defaults.</param>
+    /// <Exceptions>
+    /// ArgumentNullException when a required argument is null.
+    /// </Exceptions>
+    public AcquisitionService(
+        DeviceSessionService session,
+        SettingsService settings,
+        AlarmEngine alarmEngine,
+        ISampleRepository samples,
+        IAlarmRepository alarms,
+        ILiveNotifier notifier,
+        LiveState liveState,
+        ILogger logger,
+        TimeProvider? timeProvider = null,
+        AcquisitionOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(alarmEngine);
+        ArgumentNullException.ThrowIfNull(samples);
+        ArgumentNullException.ThrowIfNull(alarms);
+        ArgumentNullException.ThrowIfNull(notifier);
+        ArgumentNullException.ThrowIfNull(liveState);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        _session = session;
+        _settings = settings;
+        _alarmEngine = alarmEngine;
+        _samples = samples;
+        _alarms = alarms;
+        _notifier = notifier;
+        _liveState = liveState;
+        _logger = logger.ForContext<AcquisitionService>();
+        _time = timeProvider ?? TimeProvider.System;
+        _options = options ?? new AcquisitionOptions();
+
+        _session.Disconnected += HandleDisconnectedAsync;
+    }
+
+    /// <summary>
+    /// Does one polling cycle: read, build, check alarms, push, save.
+    /// </summary>
+    /// <returns>True when a sample was produced; false when the device is not connected.</returns>
+    /// <param name="cancellationToken">Cancels the cycle.</param>
+    /// <Exceptions>
+    /// DeviceException when a reading fails (the loop catches it). Database and notifier errors are handled inside.
+    /// </Exceptions>
+    public async Task<bool> PollOnceAsync(CancellationToken cancellationToken = default)
+    {
+        if (_session.Status.State != ConnectionState.Connected)
+        {
+            return false;
+        }
+
+        var (temperature, pressure) = await _session.ReadValuesAsync(cancellationToken);
+        var now = _time.GetUtcNow().UtcDateTime;
+        var settings = _settings.Current;
+
+        var sample = SampleBuilder.Build(now, temperature, pressure, _session.Status.Mode, settings);
+        var changes = _alarmEngine.Evaluate(now, temperature, pressure, settings.TemperatureRange(), settings.PressureRange());
+        _liveState.Update(sample, _alarmEngine.ActiveAlarms);
+
+        foreach (var change in changes)
+        {
+            await SaveAsync(token => _alarms.SaveAsync(change.Alarm, token), "alarm");
+        }
+
+        await _notifier.SampleAsync(sample);
+        foreach (var change in changes)
+        {
+            _logger.Information(
+                "Alarm {Kind}: {Quantity} {Type}, value {Value}, limit {Limit}.",
+                change.Kind,
+                change.Alarm.Quantity,
+                change.Alarm.Type,
+                change.Alarm.Value,
+                change.Alarm.Limit);
+            await _notifier.AlarmAsync(change);
+        }
+
+        await SaveAsync(token => _samples.AddAsync(sample, token), "sample");
+
+        _consecutiveFailures = 0;
+        _failureNoticeSent = false;
+        return true;
+    }
+
+    /// <summary>
+    /// Closes the open alarms and clears the live state after a disconnect.
+    /// </summary>
+    /// <returns>A task that finishes when the alarm rows are saved and the UI is told.</returns>
+    /// <Exceptions>
+    /// None; failures are logged.
+    /// </Exceptions>
+    public async Task HandleDisconnectedAsync()
+    {
+        var changes = _alarmEngine.CloseAll(_time.GetUtcNow().UtcDateTime);
+        foreach (var change in changes)
+        {
+            await SaveAsync(token => _alarms.SaveAsync(change.Alarm, token), "alarm");
+            await _notifier.AlarmAsync(change);
+        }
+
+        _liveState.Clear();
+        _consecutiveFailures = 0;
+        _failureNoticeSent = false;
+    }
+
+    /// <summary>
+    /// Stops the loop and then closes the port, so it is released on shutdown.
+    /// </summary>
+    /// <returns>A task that finishes when the port is released.</returns>
+    /// <param name="cancellationToken">Cancels the stop.</param>
+    /// <Exceptions>
+    /// None; failures are logged.
+    /// </Exceptions>
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        try
+        {
+            await _session.DisconnectAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Closing the connection at shutdown failed.");
+        }
+    }
+
+    /// <summary>
+    /// Runs the polling loop until the application stops.
+    /// </summary>
+    /// <returns>A task that finishes when the loop ends.</returns>
+    /// <param name="stoppingToken">Signals that the application is stopping.</param>
+    /// <Exceptions>
+    /// None; every exception in a cycle is caught and logged (NFR-REL-01).
+    /// </Exceptions>
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        _logger.Information("The acquisition loop started.");
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            var started = _time.GetTimestamp();
+            await RunCycleAsync(stoppingToken);
+
+            var interval = TimeSpan.FromSeconds(_settings.Current.AcquisitionRateSeconds);
+            var remaining = interval - _time.GetElapsedTime(started);
+            if (remaining > TimeSpan.Zero)
+            {
+                try
+                {
+                    await Task.Delay(remaining, _time, stoppingToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
+        }
+
+        _logger.Information("The acquisition loop stopped.");
+    }
+
+    /// <summary>
+    /// Does one polling cycle with all the failure handling of the loop.
+    /// </summary>
+    /// <returns>A task that finishes when the cycle is done; it never throws for a device or database problem.</returns>
+    /// <param name="stoppingToken">Signals that the application is stopping.</param>
+    /// <Exceptions>
+    /// None; every exception is caught and logged (NFR-REL-01).
+    /// </Exceptions>
+    /// <remarks>
+    /// Public so tests can run one cycle without waiting for the loop's timer.
+    /// </remarks>
+    public async Task RunCycleAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await PollOnceAsync(stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // The application is stopping.
+        }
+        catch (DeviceNotConnectedException)
+        {
+            // The connection closed between the check and the read; nothing to report.
+        }
+        catch (DeviceException ex)
+        {
+            _consecutiveFailures++;
+            _logger.Warning("A reading was skipped ({Count} in a row): {Message}", _consecutiveFailures, ex.Message);
+            if (_consecutiveFailures >= _options.FailuresBeforeNotice && !_failureNoticeSent)
+            {
+                _failureNoticeSent = true;
+                await SafeNoticeAsync(NoticeLevel.Warning, "The device is not answering. Readings are being skipped. Please check the cable and the connection.");
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Error(ex, "An unexpected error stopped one acquisition cycle; the loop continues.");
+        }
+    }
+
+    // Saves with a short timeout. A failure never reaches the caller (FR-DAT-05).
+    private async Task SaveAsync(Func<CancellationToken, Task> save, string what)
+    {
+        var now = _time.GetUtcNow();
+        if (!_databaseAvailable && now < _nextDatabaseAttempt)
+        {
+            return;
+        }
+
+        using var timeout = new CancellationTokenSource(_options.DatabaseTimeout);
+        try
+        {
+            await save(timeout.Token);
+        }
+        catch (Exception ex)
+        {
+            _nextDatabaseAttempt = now + _options.DatabaseRetryInterval;
+            if (_databaseAvailable)
+            {
+                _databaseAvailable = false;
+                _liveState.SetDatabaseAvailable(false);
+                _logger.Warning(ex, "The database is not available; the {What} was not saved. Live monitoring continues.", what);
+                await SafeNoticeAsync(NoticeLevel.Warning, "The database is not available. Live monitoring continues, but readings are not saved.");
+            }
+
+            return;
+        }
+
+        if (!_databaseAvailable)
+        {
+            _databaseAvailable = true;
+            _liveState.SetDatabaseAvailable(true);
+            _logger.Information("The database is available again.");
+            await SafeNoticeAsync(NoticeLevel.Info, "The database is available again. Readings are being saved.");
+        }
+    }
+
+    private async Task SafeNoticeAsync(NoticeLevel level, string message)
+    {
+        try
+        {
+            await _notifier.ErrorAsync(level, message);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Sending a notice failed.");
+        }
+    }
+}

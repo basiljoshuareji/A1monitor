@@ -24,4 +24,6 @@ simulator/   simulator notes and scripts
 
 ## Status
 
-Phase 1 (documents and repository) done locally. Phase 2 (backend foundation) is built: 181 unit tests pass and the `Monitor` database is created by migration. Nothing is pushed yet. See [docs/phases.md](docs/phases.md).
+Phases 1 and 2 are pushed (tags `phase-1` and `phase-2`). Phase 3 (backend services and API) is built and checked with the mock device: 380 unit tests pass, live data, alarms and archive work against SQL Server. The Angular UI (Phase 4) is next. See [docs/phases.md](docs/phases.md).
+
+To try the backend: `dotnet run --project backend/src/A1.Monitor.Api` (Development environment, connection string in user secrets), then open `http://localhost:5034/dev/live.html`.

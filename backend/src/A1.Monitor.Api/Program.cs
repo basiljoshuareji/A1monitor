@@ -1,67 +1,67 @@
+using System.Text.Json.Serialization;
+using A1.Monitor.Api.Errors;
+using A1.Monitor.Api.Hubs;
+using A1.Monitor.Core.Alarms;
+using A1.Monitor.Core.Data;
 using A1.Monitor.Core.Device;
+using A1.Monitor.Core.Live;
 using A1.Monitor.Core.Settings;
 using A1.Monitor.Infrastructure.Data;
 using A1.Monitor.Infrastructure.Device;
 using A1.Monitor.Infrastructure.Protocol;
+using A1.Monitor.Infrastructure.Services;
 using A1.Monitor.Infrastructure.Settings;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 using Serilog.Events;
 
 //////////////////////////////////////////////////////////////////////////
 /// <summary>
-/// Start-up of the Monitor backend (Phase 2 foundation).
+/// Start-up of the Monitor backend: wiring of all services, the REST API and the SignalR hub.
 /// </summary>
 /// <remarks>
-/// Order: Serilog (rolling file in %APPDATA%\A1Monitor\logs, console only in
-/// Development), dependency injection, settings load, database migration,
-/// then the web host on localhost only. The device is the MockDevice until
-/// the real serial adapter arrives (Device:Type in appsettings.json). The
-/// connection string "ConnectionStrings:Monitor" comes from user secrets or
-/// the environment and is never stored in source control. A database that is
-/// down at start-up is logged and does not stop the application. The log is
-/// flushed on exit.
+/// Order: Serilog (rolling file in %APPDATA%\A1Monitor\logs; console only in
+/// Development; no file in the "Testing" environment), dependency injection, the
+/// web host on localhost only, then the database migration and the acquisition
+/// loop. The device is chosen by Device:Type in the configuration: Mock (default)
+/// or SerialPort. The connection string "ConnectionStrings:Monitor" comes from user
+/// secrets or the environment and is never in source control. A database that is
+/// down at start-up is logged and does not stop the application. The log is flushed
+/// and the port is released on exit. In the "Testing" environment the migration is
+/// skipped, and Acquisition:Enabled=false switches the loop off. Each host makes its
+/// own logger (no frozen shared bootstrap logger), so several hosts can run in one
+/// process, as in the API tests.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
 
-var logDirectory = Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "A1Monitor", "logs");
+var builder = WebApplication.CreateBuilder(args);
 
-Log.Logger = new LoggerConfiguration()
+var loggerConfiguration = new LoggerConfiguration()
     .MinimumLevel.Information()
     .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
     .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
-    .Enrich.FromLogContext()
-    .WriteTo.File(
+    .Enrich.FromLogContext();
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    var logDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "A1Monitor", "logs");
+    loggerConfiguration.WriteTo.File(
         Path.Combine(logDirectory, "monitor-.log"),
         rollingInterval: RollingInterval.Day,
         retainedFileCountLimit: 30,
-        outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} [{Level:u3}] {SourceContext} {Message:lj}{NewLine}{Exception}")
-    .CreateBootstrapLogger();
+        outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} [{Level:u3}] {SourceContext} {Message:lj}{NewLine}{Exception}");
+}
+
+if (builder.Environment.IsDevelopment())
+{
+    loggerConfiguration.WriteTo.Console();
+}
+
+var logger = loggerConfiguration.CreateLogger();
+builder.Host.UseSerilog(logger);
 
 try
 {
-    var builder = WebApplication.CreateBuilder(args);
-
-    builder.Host.UseSerilog((context, services, configuration) =>
-    {
-        configuration
-            .MinimumLevel.Information()
-            .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
-            .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
-            .Enrich.FromLogContext()
-            .WriteTo.File(
-                Path.Combine(logDirectory, "monitor-.log"),
-                rollingInterval: RollingInterval.Day,
-                retainedFileCountLimit: 30,
-                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} [{Level:u3}] {SourceContext} {Message:lj}{NewLine}{Exception}");
-
-        if (context.HostingEnvironment.IsDevelopment())
-        {
-            configuration.WriteTo.Console();
-        }
-    });
-
     var connectionString = builder.Configuration.GetConnectionString("Monitor");
     if (string.IsNullOrWhiteSpace(connectionString))
     {
@@ -69,75 +69,158 @@ try
             "The database connection string is missing. Set it with: dotnet user-secrets set \"ConnectionStrings:Monitor\" \"<connection string>\" (or the environment variable ConnectionStrings__Monitor).");
     }
 
-    builder.Services.AddSingleton<Serilog.ILogger>(_ => Log.Logger);
-    builder.Services.AddDbContext<MonitorDbContext>(options => options.UseSqlServer(connectionString));
-    builder.Services.AddSingleton<ISettingsStore>(sp =>
-        new JsonSettingsStore(JsonSettingsStore.DefaultFilePath(), sp.GetRequiredService<Serilog.ILogger>()));
-    builder.Services.AddSingleton<IDeviceProtocol, CliProtocol>();
-
     var deviceType = builder.Configuration["Device:Type"] ?? "Mock";
-    if (!deviceType.Equals("Mock", StringComparison.OrdinalIgnoreCase))
+    if (!deviceType.Equals("Mock", StringComparison.OrdinalIgnoreCase) && !deviceType.Equals("SerialPort", StringComparison.OrdinalIgnoreCase))
     {
-        throw new InvalidOperationException(
-            $"The device type '{deviceType}' is not available yet. Only 'Mock' exists in Phase 2; the serial adapter comes in Phase 3.");
+        throw new InvalidOperationException($"The device type '{deviceType}' is not known. Use 'Mock' or 'SerialPort' in Device:Type.");
     }
 
-    builder.Services.AddSingleton<ISerialDevice>(sp => new MockDevice(sp.GetRequiredService<Serilog.ILogger>()));
+    var services = builder.Services;
+    services.AddSingleton<Serilog.ILogger>(logger);
+    services.AddSingleton(TimeProvider.System);
+
+    // Data
+    services.AddDbContextFactory<MonitorDbContext>(options => options.UseSqlServer(connectionString));
+    services.AddSingleton<ISampleRepository, SampleRepository>();
+    services.AddSingleton<IAlarmRepository, AlarmRepository>();
+
+    // Settings, alarms and live state
+    services.AddSingleton<ISettingsStore>(sp => new JsonSettingsStore(
+        builder.Configuration["Settings:Path"] ?? JsonSettingsStore.DefaultFilePath(),
+        sp.GetRequiredService<Serilog.ILogger>()));
+    services.AddSingleton<SettingsService>();
+    services.AddSingleton<AlarmEngine>();
+    services.AddSingleton<LiveState>();
+
+    // Device
+    services.AddSingleton<IDeviceProtocol, CliProtocol>();
+    services.AddSingleton<IPortLister, SystemPortLister>();
+    if (deviceType.Equals("Mock", StringComparison.OrdinalIgnoreCase))
+    {
+        services.AddSingleton<ISerialDevice>(sp => new MockDevice(sp.GetRequiredService<Serilog.ILogger>()));
+    }
+    else
+    {
+        services.AddSingleton<ISerialDevice>(sp => new SerialPortDevice(sp.GetRequiredService<Serilog.ILogger>()));
+    }
+
+    // Application services
+    services.AddSignalR().AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    services.AddSingleton<ILiveNotifier, SignalRLiveNotifier>();
+    services.AddSingleton(sp => new DeviceSessionService(
+        sp.GetRequiredService<ISerialDevice>(),
+        sp.GetRequiredService<IDeviceProtocol>(),
+        sp.GetRequiredService<SettingsService>(),
+        sp.GetRequiredService<ILiveNotifier>(),
+        sp.GetRequiredService<Serilog.ILogger>(),
+        TimeSpan.FromMilliseconds(builder.Configuration.GetValue("Device:ReplyTimeoutMs", 1000))));
+    services.AddSingleton<AlarmService>();
+    services.AddSingleton<ArchiveService>();
+    services.AddSingleton(sp => new AcquisitionService(
+        sp.GetRequiredService<DeviceSessionService>(),
+        sp.GetRequiredService<SettingsService>(),
+        sp.GetRequiredService<AlarmEngine>(),
+        sp.GetRequiredService<ISampleRepository>(),
+        sp.GetRequiredService<IAlarmRepository>(),
+        sp.GetRequiredService<ILiveNotifier>(),
+        sp.GetRequiredService<LiveState>(),
+        sp.GetRequiredService<Serilog.ILogger>(),
+        sp.GetRequiredService<TimeProvider>()));
+    if (builder.Configuration.GetValue("Acquisition:Enabled", true))
+    {
+        services.AddHostedService(sp => sp.GetRequiredService<AcquisitionService>());
+    }
+
+    // Web
+    services
+        .AddControllers()
+        .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
+        .ConfigureApiBehaviorOptions(options =>
+        {
+            options.InvalidModelStateResponseFactory = context =>
+            {
+                // Technical parser messages are replaced by a plain sentence.
+                var errors = context.ModelState.Values
+                    .SelectMany(v => v.Errors)
+                    .Select(e => e.ErrorMessage)
+                    .Where(m => !string.IsNullOrWhiteSpace(m) && !m.Contains("JSON", StringComparison.OrdinalIgnoreCase) && !m.Contains("$.", StringComparison.Ordinal))
+                    .Distinct()
+                    .ToList();
+                var problem = new ProblemDetails
+                {
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = "The request is not valid.",
+                    Detail = "The request could not be read. Please check the values and try again.",
+                };
+                problem.Extensions["errors"] = errors;
+                return new BadRequestObjectResult(problem) { ContentTypes = { "application/problem+json" } };
+            };
+        });
+    services.AddExceptionHandler<GlobalExceptionHandler>();
+    services.AddProblemDetails();
+    services.AddOpenApi();
+    services.AddCors(options => options.AddPolicy(
+        "AngularDev",
+        policy => policy.WithOrigins("http://localhost:4200").AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
     var app = builder.Build();
 
-    var settingsStore = app.Services.GetRequiredService<ISettingsStore>();
-    var loaded = settingsStore.Load();
-    if (loaded.Warning is not null)
+    var settings = app.Services.GetRequiredService<SettingsService>();
+    if (settings.LoadWarning is not null)
     {
-        Log.Warning("Settings warning: {Warning}", loaded.Warning);
+        logger.Warning("Settings warning: {Warning}", settings.LoadWarning);
     }
 
-    try
-    {
-        using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<MonitorDbContext>();
-        db.Database.Migrate();
-        Log.Information("Database is up to date.");
-    }
-    catch (Exception ex)
-    {
-        // A database that is down must not stop the live view (FR-DAT-05).
-        Log.Error(ex, "The database could not be migrated at start-up. Samples will not be saved until it is available.");
-    }
+    var notifier = app.Services.GetRequiredService<ILiveNotifier>();
+    settings.Changed += changed => _ = notifier.ConfigChangedAsync(changed);
 
-    app.MapGet("/api/health", async (MonitorDbContext db, ISettingsStore store) =>
+    if (!app.Environment.IsEnvironment("Testing"))
     {
-        bool databaseOk;
         try
         {
-            databaseOk = await db.Database.CanConnectAsync();
+            var factory = app.Services.GetRequiredService<IDbContextFactory<MonitorDbContext>>();
+            await using var db = await factory.CreateDbContextAsync();
+            await db.Database.MigrateAsync();
+            logger.Information("Database is up to date.");
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "Health check: the database is not reachable.");
-            databaseOk = false;
+            // A database that is down must not stop the live view (FR-DAT-05).
+            logger.Error(ex, "The database could not be migrated at start-up. Samples will not be saved until it is available.");
         }
+    }
 
-        return Results.Ok(new
-        {
-            status = "running",
-            database = databaseOk ? "available" : "unavailable",
-            settingsFile = store.FilePath,
-        });
-    });
+    logger.Information("Device type: {Device}.", deviceType);
 
-    app.Run();
+    app.UseExceptionHandler();
+    app.UseCors("AngularDev");
+    if (app.Environment.IsDevelopment())
+    {
+        app.MapOpenApi();
+        app.UseStaticFiles();
+    }
+
+    app.MapControllers();
+    app.MapHub<MonitorHub>("/hubs/monitor");
+
+    await app.RunAsync();
 }
 catch (Exception ex) when (ex is not Microsoft.Extensions.Hosting.HostAbortedException)
 {
     // HostAbortedException is raised on purpose by the EF Core design-time tools, so it is not an error.
-    Log.Fatal(ex, "The Monitor backend stopped during start-up.");
+    logger.Fatal(ex, "The Monitor backend stopped during start-up.");
     return 1;
 }
 finally
 {
-    Log.CloseAndFlush();
+    logger.Dispose();
 }
 
 return 0;
+
+/// <summary>
+/// Makes the Program type visible to the API tests (WebApplicationFactory).
+/// </summary>
+public partial class Program
+{
+}

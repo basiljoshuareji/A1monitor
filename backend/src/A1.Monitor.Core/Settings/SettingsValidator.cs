@@ -42,12 +42,37 @@ public static class SettingsValidator
             result.Add("The graph window must be 1 hour, 6 hours or 12 hours.");
         }
 
-        if (settings.Connection.BaudRate <= 0)
+        foreach (var error in ValidateConnection(settings.Connection).Errors)
+        {
+            result.Add(error);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Checks the serial port parameters (FR-CONN-01).
+    /// </summary>
+    /// <returns>A result that lists every problem found.</returns>
+    /// <param name="connection">The parameters to check.</param>
+    /// <Exceptions>
+    /// ArgumentNullException when connection is null.
+    /// </Exceptions>
+    /// <remarks>
+    /// An empty port name is not an error here: the serial adapter asks the
+    /// user to choose a port, and the mock device ignores the port.
+    /// </remarks>
+    public static SettingsValidationResult ValidateConnection(ConnectionSettings connection)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+
+        var result = new SettingsValidationResult();
+        if (connection.BaudRate <= 0)
         {
             result.Add("The baud rate must be a positive number.");
         }
 
-        if (settings.Connection.DataBits < 5 || settings.Connection.DataBits > 8)
+        if (connection.DataBits < 5 || connection.DataBits > 8)
         {
             result.Add("Data bits must be between 5 and 8.");
         }

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<!--
+  Development test page for the Monitor backend (served in the Development environment only).
+  It shows the live SignalR events and calls the REST API, so the backend can be tried before the
+  Angular UI exists. Open http://localhost:5034/dev/live.html. Green and red are used only for
+  "in range" and "out of range", as in the real UI.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monitor test page</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 1rem; background: #f4f5f7; color: #1b1f24; }
+    h1 { font-size: 1.25rem; margin: 0 0 .25rem; }
+    p.note { margin: 0 0 1rem; color: #555; }
+    .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
+    section { background: #fff; border: 1px solid #d5d9de; border-radius: .5rem; padding: .75rem 1rem; }
+    h2 { font-size: 1rem; margin: 0 0 .5rem; }
+    label { display: inline-block; min-width: 7.5rem; }
+    input, select, button { font: inherit; padding: .25rem .5rem; margin: .15rem .15rem .15rem 0; }
+    input[type=number] { width: 6rem; }
+    .value { font-size: 1.5rem; font-weight: 600; }
+    .ok { color: #1a7f37; }
+    .bad { color: #cf222e; }
+    .muted { color: #666; }
+    #log { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; max-height: 16rem; overflow: auto; white-space: pre-wrap; }
+    #message { min-height: 1.25rem; }
+  </style>
+</head>
+<body>
+  <h1>Monitor test page</h1>
+  <p class="note">For development only. The real user interface is the Angular application.</p>
+  <p id="message" role="status"></p>
+
+  <div class="grid">
+    <section>
+      <h2>Connection</h2>
+      <div><label for="port">Port</label><select id="port"></select> <button id="refresh" type="button">Refresh</button></div>
+      <div><label for="baud">Baud rate</label><input id="baud" type="number" value="9600"></div>
+      <div><button id="connect" type="button">Connect</button> <button id="disconnect" type="button">Disconnect</button></div>
+      <p>State: <strong id="state">unknown</strong> <span id="stateMessage" class="muted"></span></p>
+      <p>Mode: <strong id="mode">unknown</strong>
+        <button id="runtime" type="button">Runtime</button> <button id="simulation" type="button">Simulation</button></p>
+    </section>
+
+    <section>
+      <h2>Live values</h2>
+      <p>Temperature: <span id="temperature" class="value">-</span> &deg;C</p>
+      <p>Pressure: <span id="pressure" class="value">-</span> mbar</p>
+      <p>Current loop: <span id="current" class="value">-</span> mA</p>
+      <p class="muted">Time: <span id="time">-</span></p>
+      <p>Buzzer icon: <strong id="buzzer" class="muted">off</strong></p>
+    </section>
+
+    <section>
+      <h2>Simulation input (Simulation mode only)</h2>
+      <div><label for="simT">Temperature (&deg;C)</label><input id="simT" type="number" step="0.1" value="25"></div>
+      <div><label for="simP">Pressure (mbar)</label><input id="simP" type="number" step="0.1" value="650"></div>
+      <button id="send" type="button">Send</button>
+    </section>
+
+    <section>
+      <h2>Thresholds (kept in the backend)</h2>
+      <div><label for="tLow">Temperature low</label><input id="tLow" type="number" step="0.1"> <label for="tHigh" style="min-width:auto">high</label><input id="tHigh" type="number" step="0.1"></div>
+      <div><label for="pLow">Pressure low</label><input id="pLow" type="number" step="0.1"> <label for="pHigh" style="min-width:auto">high</label><input id="pHigh" type="number" step="0.1"></div>
+      <button id="apply" type="button">Apply</button>
+      <button id="reset" type="button">Reset all settings</button>
+      <div><label for="rate">Rate (seconds)</label>
+        <select id="rate"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+        <button id="applyRate" type="button">Apply</button></div>
+    </section>
+
+    <section>
+      <h2>Active alarms</h2>
+      <div id="alarms" class="muted">None</div>
+    </section>
+
+    <section>
+      <h2>Events</h2>
+      <div id="log"></div>
+    </section>
+  </div>
+
+  <script src="signalr.min.js"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    const api = '/api';
+
+    // Shows a message for the user; kind is "ok", "bad" or "" (plain).
+    function say(text, kind) {
+      const el = $('message');
+      el.textContent = text;
+      el.className = kind || '';
+    }
+
+    // Adds one line to the event log, newest first, and keeps the log short.
+    function log(name, payload) {
+      const line = new Date().toLocaleTimeString() + '  ' + name + '  ' + JSON.stringify(payload);
+      const el = $('log');
+      el.textContent = line + '\n' + el.textContent.split('\n').slice(0, 59).join('\n');
+    }
+
+    // Calls the REST API; shows the friendly error text when the call fails.
+    async function call(method, path, body) {
+      const response = await fetch(api + path, {
+        method,
+        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body)
+      });
+      const text = await response.text();
+      const data = text ? JSON.parse(text) : null;
+      if (!response.ok) {
+        const reasons = data && data.errors && data.errors.length ? data.errors.join(' ') : (data && data.detail) || response.statusText;
+        say(reasons, 'bad');
+        throw new Error(reasons);
+      }
+      say('Done.', 'ok');
+      return data;
+    }
+
+    // Shows the connection status.
+    function showStatus(status) {
+      $('state').textContent = status.state;
+      $('state').className = status.state === 'Error' ? 'bad' : '';
+      $('stateMessage').textContent = status.message || '';
+      $('mode').textContent = status.mode;
+    }
+
+    // Shows a sample; colours follow the in-range flags decided by the backend.
+    function showSample(s) {
+      $('temperature').textContent = s.temperature.toFixed(2);
+      $('temperature').className = 'value ' + (s.temperatureInRange ? 'ok' : 'bad');
+      $('pressure').textContent = s.pressure.toFixed(2);
+      $('pressure').className = 'value ' + (s.pressureInRange ? 'ok' : 'bad');
+      $('current').textContent = s.currentMa.toFixed(2);
+      $('time').textContent = new Date(s.timestampUtc).toLocaleTimeString();
+    }
+
+    // Shows the settings in the threshold fields.
+    function showSettings(c) {
+      $('tLow').value = c.temperature.low; $('tHigh').value = c.temperature.high;
+      $('pLow').value = c.pressure.low; $('pHigh').value = c.pressure.high;
+      $('rate').value = c.acquisitionRateSeconds;
+    }
+
+    // Shows the active alarms with an Acknowledge button each, and the buzzer icon.
+    function showAlarms(alarms) {
+      const box = $('alarms');
+      box.textContent = '';
+      $('buzzer').textContent = alarms.length ? 'ON' : 'off';
+      $('buzzer').className = alarms.length ? 'bad' : 'muted';
+      if (!alarms.length) { box.textContent = 'None'; box.className = 'muted'; return; }
+      box.className = '';
+      for (const a of alarms) {
+        const row = document.createElement('div');
+        const text = a.quantity + ' ' + (a.type === 'Low' ? 'below the low limit' : 'above the high limit') +
+          ': ' + a.value + ' (limit ' + a.limit + ')' + (a.acknowledged ? ' - acknowledged' : '');
+        const span = document.createElement('span');
+        span.className = 'bad';
+        span.textContent = text + ' ';
+        row.appendChild(span);
+        if (!a.acknowledged && a.id) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = 'Acknowledge';
+          button.onclick = () => call('POST', '/alarms/' + a.id + '/ack').then(refreshAlarms);
+          row.appendChild(button);
+        }
+        box.appendChild(row);
+      }
+    }
+
+    async function refreshAlarms() { showAlarms(await call('GET', '/alarms/active')); }
+
+    async function loadPorts() {
+      const ports = await call('GET', '/connection/ports');
+      $('port').innerHTML = '';
+      for (const p of ports) { const o = document.createElement('option'); o.textContent = p; $('port').appendChild(o); }
+    }
+
+    // Loads everything a page needs after it opens: settings and the live state.
+    async function loadAll() {
+      await loadPorts();
+      const settings = await call('GET', '/settings');
+      showSettings(settings.settings);
+      if (settings.warning) { say(settings.warning, 'bad'); }
+      const live = await call('GET', '/live/state');
+      showStatus(live.connection);
+      if (live.latestSample) { showSample(live.latestSample); }
+      showAlarms(live.activeAlarms);
+    }
+
+    const hub = new signalR.HubConnectionBuilder().withUrl('/hubs/monitor').withAutomaticReconnect().build();
+    hub.on('sample', s => { showSample(s); log('sample', { t: s.temperature, p: s.pressure, mA: s.currentMa }); });
+    hub.on('alarm', a => { log('alarm', a); refreshAlarms(); });
+    hub.on('connectionState', s => { showStatus(s); log('connectionState', s); });
+    hub.on('modeChanged', m => log('modeChanged', m));
+    hub.on('configChanged', c => { showSettings(c); log('configChanged', c.temperature); });
+    hub.on('error', e => { say(e.message, e.level === 'Info' ? 'ok' : 'bad'); log('error', e); });
+    hub.onreconnected(loadAll);
+
+    $('refresh').onclick = loadPorts;
+    $('connect').onclick = () => call('POST', '/connection/connect', { portName: $('port').value, baudRate: Number($('baud').value) });
+    $('disconnect').onclick = () => call('POST', '/connection/disconnect');
+    $('runtime').onclick = () => call('PUT', '/mode', { mode: 'Runtime' });
+    $('simulation').onclick = () => call('PUT', '/mode', { mode: 'Simulation' });
+    $('send').onclick = () => call('POST', '/simulation/input', { temperature: Number($('simT').value), pressure: Number($('simP').value) });
+    $('apply').onclick = () => call('PUT', '/settings/thresholds', {
+      temperature: { low: Number($('tLow').value), high: Number($('tHigh').value) },
+      pressure: { low: Number($('pLow').value), high: Number($('pHigh').value) }
+    });
+    $('applyRate').onclick = () => call('PUT', '/settings/rate', { seconds: Number($('rate').value) });
+    $('reset').onclick = () => call('POST', '/settings/reset');
+
+    hub.start().then(loadAll).catch(err => say('The live connection could not be opened: ' + err.message, 'bad'));
+  </script>
+</body>
+</html>

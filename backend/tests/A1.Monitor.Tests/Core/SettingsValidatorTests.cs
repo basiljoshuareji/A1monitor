@@ -119,6 +119,30 @@ public class SettingsValidatorTests
         Assert.IsFalse(SettingsValidator.Validate(badBits).IsValid);
     }
 
+    /// <summary>The serial parameters are checked on their own, and an empty port name is allowed here.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    [DataRow(9600, 8, true)]
+    [DataRow(115200, 7, true)]
+    [DataRow(0, 8, false)]
+    [DataRow(-9600, 8, false)]
+    [DataRow(9600, 4, false)]
+    [DataRow(9600, 9, false)]
+    public void ConnectionParameters_AreChecked(int baud, int dataBits, bool expectedValid)
+    {
+        var connection = new ConnectionSettings { PortName = string.Empty, BaudRate = baud, DataBits = dataBits };
+
+        Assert.AreEqual(expectedValid, SettingsValidator.ValidateConnection(connection).IsValid);
+    }
+
+    /// <summary>A null connection is a programming error.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    public void NullConnection_Throws()
+    {
+        Assert.ThrowsExactly<ArgumentNullException>(() => SettingsValidator.ValidateConnection(null!));
+    }
+
     /// <summary>The 4-20 mA range must have its low pressure below its high pressure.</summary>
     /// <returns>Nothing.</returns>
     [TestMethod]

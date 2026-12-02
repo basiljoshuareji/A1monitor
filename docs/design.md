@@ -48,9 +48,9 @@ Dependencies: Api -> Infrastructure -> Core. Core depends on nothing.
 - `MonitorDbContext` (EF Core, migrations), repositories for samples and alarms; range query with down-sampling and a threshold mode (stored or current limits).
 
 **Api**
-- `AcquisitionService` (hosted service; runs the reader loop and wraps the database save in try/catch), `DeviceSessionService` (connection, mode write and read-back, one exchange at a time with a timeout), `MonitorHub` (SignalR).
-- Controllers: Connection, Mode, Settings, Simulation, Archive, Alarms.
-- `Program.cs`: DI, Serilog, CORS for the Angular origin, localhost only, global exception middleware.
+- The services live in `Infrastructure/Services` so that MSTest can cover them without a web server: `DeviceSessionService` (connection, mode write and read-back, simulation input, reading values; one exchange at a time with a timeout), `AcquisitionService` (hosted service; the one polling loop; every database call in try/catch with a 2 s timeout and a 10 s retry interval), `SettingsService` (settings in memory plus settings.json; validates again before saving), `ArchiveService` (range query, point budget, colouring), `AlarmService` (history and acknowledge), `LiveState` (newest sample and active alarms for a page that loads). The pure rules are in Core: `AlarmEngine`, `SampleBuilder`, `SampleDownsampler`, `LineAssembler`.
+- In the Api project: controllers (Connection, Mode, Settings, Simulation, Archive, Alarms, Live, Health), `MonitorHub` and `SignalRLiveNotifier` (SignalR, behind `ILiveNotifier`), `GlobalExceptionHandler`.
+- `Program.cs`: DI, Serilog (one logger per host), the device chosen by `Device:Type` (Mock or SerialPort), CORS for the Angular origin only, localhost only (host filtering and the Kestrel address), global exception handler, OpenAPI document and the development test page in Development only. `IDbContextFactory` is used instead of a scoped context because the services are singletons.
 
 **Swapping the device:** `DeviceSessionService` depends only on `ISerialDevice` + `IDeviceProtocol`. A config value (`Device:Type`) picks Mock or SerialPort. The protocol class is already the real one, so Phase 5 only verifies the real port against the simulator.
 
@@ -75,9 +75,9 @@ Dependencies: Api -> Infrastructure -> Core. Core depends on nothing.
 - **Start:** load settings (or defaults), Serilog, migrations, hosted services, serve Angular files (UI in about 3 s). **Shutdown:** stop acquisition, close port, flush logs.
 
 ## 7. Interfaces (details go into the Interface Document)
-**REST (proposed):** `GET /api/connection/ports`; `POST /api/connection/connect|disconnect`; `GET /api/connection/state`; `PUT /api/mode`; `GET|PUT /api/settings`; `POST /api/settings/reset`; `PUT /api/settings/thresholds`; `PUT /api/settings/rate`; `POST /api/simulation/input`; `GET /api/archive/samples?from=&to=&maxPoints=&thresholds=stored|current`; `GET /api/alarms?from=&to=`; `POST /api/alarms/{id}/ack`.
-**SignalR events (server to client):** `sample`, `alarm`, `connectionState`, `modeChanged`, `configChanged`, `error`.
-**Errors:** problem-details JSON with a short friendly message, no stack traces.
+**REST (built in Phase 3):** `GET /api/health`; `GET /api/connection/ports`; `GET /api/connection/state`; `POST /api/connection/connect` (optional body, missing fields use the saved values); `POST /api/connection/disconnect`; `PUT /api/mode`; `GET /api/settings`; `PUT /api/settings/thresholds`; `PUT /api/settings/rate`; `PUT /api/settings/display`; `POST /api/settings/reset`; `POST /api/simulation/input`; `GET /api/live/state`; `GET /api/archive/samples?from=&to=&maxPoints=&thresholds=stored|current`; `GET /api/alarms/active`; `GET /api/alarms?from=&to=`; `POST /api/alarms/{id}/ack`. (A general `PUT /api/settings` was dropped: each setting has its own validated endpoint.)
+**SignalR (server to client), hub at `/hubs/monitor`, enums as text:** `sample` (the Sample), `alarm` (`{kind: Started|Ended, alarm}`), `connectionState` (`{state, mode, portName, message}`), `modeChanged` (`{mode}`), `configChanged` (the settings), `error` (`{level: Info|Warning|Error, message}`).
+**Errors:** problem-details JSON with a short friendly message, no stack traces. 400 invalid input (with an `errors` list), 404 unknown alarm, 409 device state (not connected, already connected, refused by the device, port cannot be opened), 502 reply not understood, 503 database not available, 504 device did not answer, 500 anything else (details only in the log).
 
 ## 8. Frontend
 - Layout: top bar = connection (port, baud, ...) + Connect + status + mode switch. Centre-left = live temperature and pressure graphs. Right column = current values (incl. 4-20 mA), thresholds (Apply, Reset), alarms (active + list). Tabs: Live, Archive, Simulation, Settings.

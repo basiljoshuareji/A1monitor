@@ -1,0 +1,4 @@
+signalr.min.js is the ASP.NET Core SignalR JavaScript client, package @microsoft/signalr 10.0.0,
+licensed under the MIT License (copyright .NET Foundation and contributors).
+It is used only by the development test page (live.html), which is served in the Development
+environment only. The real UI is the Angular application (Phase 4).

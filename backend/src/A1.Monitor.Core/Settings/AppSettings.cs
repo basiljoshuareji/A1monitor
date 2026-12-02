@@ -50,6 +50,32 @@ public class AppSettings
     }
 
     /// <summary>
+    /// Makes an independent copy, so a caller can change it without touching the original.
+    /// </summary>
+    /// <returns>A deep copy of this settings object.</returns>
+    /// <Exceptions>None.</Exceptions>
+    public AppSettings Clone()
+    {
+        return new AppSettings
+        {
+            Connection = new ConnectionSettings
+            {
+                PortName = Connection.PortName,
+                BaudRate = Connection.BaudRate,
+                DataBits = Connection.DataBits,
+                Parity = Connection.Parity,
+                StopBits = Connection.StopBits,
+            },
+            Mode = Mode,
+            AcquisitionRateSeconds = AcquisitionRateSeconds,
+            Temperature = new ThresholdSettings { Low = Temperature.Low, High = Temperature.High },
+            Pressure = new ThresholdSettings { Low = Pressure.Low, High = Pressure.High },
+            CurrentLoop = new CurrentLoopSettings { LowHpa = CurrentLoop.LowHpa, HighHpa = CurrentLoop.HighHpa },
+            Display = new DisplaySettings { GraphWindowMinutes = Display.GraphWindowMinutes },
+        };
+    }
+
+    /// <summary>
     /// Builds the temperature range from the settings.
     /// </summary>
     /// <returns>The temperature low and high limits.</returns>

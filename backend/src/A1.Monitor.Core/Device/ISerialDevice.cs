@@ -33,7 +33,7 @@ public interface ISerialDevice : IDisposable
     /// <param name="settings">The serial port parameters.</param>
     /// <param name="cancellationToken">Cancels the attempt.</param>
     /// <Exceptions>
-    /// IOException when the port cannot be opened. InvalidOperationException when already connected.
+    /// DeviceException (with a friendly message) when the port cannot be opened. InvalidOperationException when already connected.
     /// </Exceptions>
     Task ConnectAsync(ConnectionSettings settings, CancellationToken cancellationToken = default);
 
@@ -53,7 +53,7 @@ public interface ISerialDevice : IDisposable
     /// <param name="line">The line without terminator. It must come from IDeviceProtocol.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <Exceptions>
-    /// InvalidOperationException when not connected. IOException when the write fails.
+    /// DeviceNotConnectedException (or InvalidOperationException for the mock) when not connected. DeviceException when the write fails because the port was lost.
     /// </Exceptions>
     Task SendLineAsync(string line, CancellationToken cancellationToken = default);
 }

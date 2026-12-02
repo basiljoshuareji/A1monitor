@@ -54,21 +54,23 @@
 - REST API and SignalR hub (`sample`, `alarm`, `connectionState`, `modeChanged`, `configChanged`).
 - Unit tests: alarm engine, rate handling, API contracts.
 - **Exit check:** an API client (for example Swagger and a small SignalR test page) shows live mock data, alarms and stored samples. Tag `phase-3`.
+- **Status (02-Dec-2026): built and checked live, waiting for the user's agreement to commit, tag and push.** 380 MSTest tests pass (three runs in a row). The exit check was done with the mock device against the real SQL Server: a Node SignalR client and the development test page in Edge received one `sample` event per second over a WebSocket; a value of 55 C above the 50 C limit started an alarm (saved in `Alarms`, pushed as `alarm`, shown with the buzzer icon) and 25 C ended it; samples were stored with the limits active at that time; the archive returned coloured, bucketed points. The test rows were deleted afterwards. The real `SerialPortDevice` was also run over the HHD pair (backend on COM15, a PowerShell stand-in on COM14 that answers like the simulator did in the 02-Dec probe, CR CR LF replies): connect, readings, mode, simulation input, an alarm, friendly errors for a missing port, a silent device (readings skipped, 504 for commands, automatic recovery) and a port that is released on disconnect all worked. The real `simulator_a1.exe` (on COM14, 9600) was then checked through the backend on the same day: connect, polled readings, mode switch and read-back, manual simulation input, alarms starting and ending against the user's thresholds, the backend's own range check, and the refusal in Runtime mode all worked, with no dropped lines and no NOTIFY lines in the log. **Not yet checked:** simulator waves (sine and square) driving alarms, and a USB cable being pulled (the virtual pair cannot simulate it; the code path is the write error that raises `ConnectionLost`, covered by the scripted-device tests). Swagger UI was not added: the OpenAPI document (`/openapi/v1.json`) and the test page (`/dev/live.html`), both Development only, serve as the API client.
 
 ### Phase 4 - Angular UI core
 - Application shell, theme, layout (connection and mode on top, graphs centre, thresholds and alarms beside).
 - Connection panel (ports, parameters, connect and disconnect, status).
 - Live temperature and pressure graphs: time on X, green inside and red outside thresholds, threshold lines, window dropdown (1 h, 6 h, 12 h) and zoom in and out.
+- A "stale" marker on the live values when no new sample has arrived for three acquisition intervals: the backend keeps the last sample while the device is silent (it only clears it on a disconnect), so the UI must compare the sample's `timestampUtc` with the clock.
 - Threshold, rate and mode panels with validation and friendly tooltips.
 - Alarm banner, buzzer icon (no sound) and alarm history.
 - Settings auto-restore and reset to defaults.
-- **Exit check:** full live demo against the backend with `MockDevice`. Tag `phase-4`.
+- **Exit check:** full live demo against the backend with actual simulator. Tag `phase-4`.
 
 ### Phase 5 - Simulator integration (GATE)
 **The simulator (`simulator_a1.exe`) and the CLI document arrived on 02-Dec. This phase verifies the real serial path. It needs the HHD virtual COM pair (the simulator on one port, the backend on the other) and the confirmed serial settings (9600 8N1 assumed).**
 - `SerialPortDevice` talks to the simulator through the real CLI protocol (adapter only; the protocol class is written in Phase 2).
 - Verify connect, polled runtime data (`get temperature`, `get pressure`), mode write and read-back, the reply framing (CR CR LF) and the alarm behaviour against the backend thresholds. (The threshold commands and NOTIFY lines are not used: the simulator refuses the first and sent none of the second.)
-- Already checked by hand on 02-Dec over the HHD pair (COM14 simulator, COM15 backend side): see specs.md, "Observed on the real simulator". Phase 5 repeats this through `SerialPortDevice`.
+- Already checked on 02-Dec over the HHD pair (COM14 simulator, COM15 backend side): by hand (specs.md, "Observed on the real simulator") and through the finished backend and `SerialPortDevice` (see the Phase 3 status). What remains for Phase 5: the simulator's sine and square waves driving alarms, a final run of the acceptance list against the simulator, and the serial settings the user will confirm.
 - Simulation mode: manual temperature and pressure input (`set temperature`, `set pressure`).
 - Calibration is out of scope (removed 02-Dec): nothing to build or verify.
 - **Exit check:** all device-dependent acceptance criteria pass against the simulator. Tag `phase-5`.
