@@ -78,6 +78,30 @@ public class DeviceSessionServiceTests
         Assert.AreEqual(DeviceMode.Runtime, _store.Saved.Mode);
     }
 
+    /// <summary>
+    /// The serial traffic is in the log (FR-LOG-03): the repeated polls at Debug level (so the file
+    /// does not fill up), every other command and its reply at Information level.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    public async Task SerialTraffic_PollsAreDebug_OtherCommandsAreInformation()
+    {
+        var (logger, sink) = CapturingSink.Create();
+        var device = new MockDevice(logger, new ManualTimeProvider());
+        var session = new DeviceSessionService(device, _protocol, _settings, _notifier, logger, ShortTimeout);
+        await session.ConnectAsync(null);
+
+        await session.ReadValuesAsync();
+        await session.SetModeAsync(DeviceMode.Simulation);
+
+        Assert.IsNotEmpty(sink.Find(Serilog.Events.LogEventLevel.Debug, "Command: get temperature"));
+        Assert.IsNotEmpty(sink.Find(Serilog.Events.LogEventLevel.Debug, "Reply: RSP"));
+        Assert.IsEmpty(sink.Find(Serilog.Events.LogEventLevel.Information, "Command: get temperature"));
+        Assert.IsEmpty(sink.Find(Serilog.Events.LogEventLevel.Information, "Command: get pressure"));
+        Assert.IsNotEmpty(sink.Find(Serilog.Events.LogEventLevel.Information, "Command: get mode"));
+        Assert.IsNotEmpty(sink.Find(Serilog.Events.LogEventLevel.Information, "Command: set simulationMode"));
+    }
+
     /// <summary>With no parameters given, the saved ones are used.</summary>
     /// <returns>Nothing.</returns>
     [TestMethod]

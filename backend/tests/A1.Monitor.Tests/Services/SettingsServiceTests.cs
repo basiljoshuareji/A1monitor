@@ -69,6 +69,36 @@ public class SettingsServiceTests
         Assert.AreEqual(400.0, _changes[0].Pressure.Low);
     }
 
+    /// <summary>A threshold change is written to the log with its new values (FR-LOG-03); a refused one is not.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    public void UpdateThresholds_IsLogged()
+    {
+        var (logger, sink) = CapturingSink.Create();
+        var service = new SettingsService(new FakeSettingsStore(), logger);
+
+        service.UpdateThresholds(new ThresholdSettings { Low = 22, High = 28 }, new ThresholdSettings { Low = 500, High = 800 });
+        Assert.ThrowsExactly<RequestValidationException>(() => service.UpdateThresholds(
+            new ThresholdSettings { Low = 40, High = 20 },
+            new ThresholdSettings { Low = 400, High = 900 }));
+
+        Assert.HasCount(1, sink.Find(Serilog.Events.LogEventLevel.Information, "Thresholds changed: temperature 22 to 28 C, pressure 500 to 800 mbar."));
+        Assert.HasCount(1, sink.Events.Where(e => e.RenderMessage().StartsWith("Thresholds changed", StringComparison.Ordinal)).ToList());
+    }
+
+    /// <summary>A rate change is written to the log.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    public void UpdateRate_IsLogged()
+    {
+        var (logger, sink) = CapturingSink.Create();
+        var service = new SettingsService(new FakeSettingsStore(), logger);
+
+        service.UpdateRate(3);
+
+        Assert.HasCount(1, sink.Find(Serilog.Events.LogEventLevel.Information, "The acquisition rate was changed to 3 s."));
+    }
+
     /// <summary>Invalid thresholds are refused with plain messages and nothing is saved or changed.</summary>
     /// <returns>Nothing.</returns>
     [TestMethod]

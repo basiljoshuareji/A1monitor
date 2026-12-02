@@ -24,8 +24,8 @@ using Serilog.Events;
 /// Order: Serilog (rolling file in %APPDATA%\A1Monitor\logs; console only in
 /// Development; no file in the "Testing" environment), dependency injection, the
 /// web host on localhost only, then the database migration and the acquisition
-/// loop. The device is chosen by Device:Type in the configuration: Mock (default)
-/// or SerialPort. The connection string "ConnectionStrings:Monitor" comes from user
+/// loop. The device is chosen by Device:Type in the configuration: SerialPort (default,
+/// the real port) or Mock (made-up data for demos and tests). The connection string "ConnectionStrings:Monitor" comes from user
 /// secrets or the environment and is never in source control. A database that is
 /// down at start-up is logged and does not stop the application. The log is flushed
 /// and the port is released on exit. In the "Testing" environment the migration is
@@ -37,8 +37,13 @@ using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Logging:MinimumLevel (Debug, Information, Warning, ...) sets how much is logged; the default is
+// Information. Debug also writes every polled command and reply (the serial traffic, FR-LOG-03).
+var minimumLevel = Enum.TryParse<LogEventLevel>(builder.Configuration["Logging:MinimumLevel"], ignoreCase: true, out var configuredLevel)
+    ? configuredLevel
+    : LogEventLevel.Information;
 var loggerConfiguration = new LoggerConfiguration()
-    .MinimumLevel.Information()
+    .MinimumLevel.Is(minimumLevel)
     .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
     .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
     .Enrich.FromLogContext();
@@ -69,7 +74,7 @@ try
             "The database connection string is missing. Set it with: dotnet user-secrets set \"ConnectionStrings:Monitor\" \"<connection string>\" (or the environment variable ConnectionStrings__Monitor).");
     }
 
-    var deviceType = builder.Configuration["Device:Type"] ?? "Mock";
+    var deviceType = builder.Configuration["Device:Type"] ?? "SerialPort";
     if (!deviceType.Equals("Mock", StringComparison.OrdinalIgnoreCase) && !deviceType.Equals("SerialPort", StringComparison.OrdinalIgnoreCase))
     {
         throw new InvalidOperationException($"The device type '{deviceType}' is not known. Use 'Mock' or 'SerialPort' in Device:Type.");

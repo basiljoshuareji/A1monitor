@@ -80,11 +80,15 @@ public sealed class SettingsService
         ArgumentNullException.ThrowIfNull(temperature);
         ArgumentNullException.ThrowIfNull(pressure);
 
-        return Change(s =>
+        var changed = Change(s =>
         {
             s.Temperature = new ThresholdSettings { Low = temperature.Low, High = temperature.High };
             s.Pressure = new ThresholdSettings { Low = pressure.Low, High = pressure.High };
         });
+        _logger.Information(
+            "Thresholds changed: temperature {TemperatureLow} to {TemperatureHigh} C, pressure {PressureLow} to {PressureHigh} mbar.",
+            temperature.Low, temperature.High, pressure.Low, pressure.High);
+        return changed;
     }
 
     /// <summary>
@@ -97,7 +101,9 @@ public sealed class SettingsService
     /// </Exceptions>
     public AppSettings UpdateRate(int seconds)
     {
-        return Change(s => s.AcquisitionRateSeconds = seconds);
+        var changed = Change(s => s.AcquisitionRateSeconds = seconds);
+        _logger.Information("The acquisition rate was changed to {Seconds} s.", seconds);
+        return changed;
     }
 
     /// <summary>
@@ -110,7 +116,9 @@ public sealed class SettingsService
     /// </Exceptions>
     public AppSettings UpdateGraphWindow(int minutes)
     {
-        return Change(s => s.Display.GraphWindowMinutes = minutes);
+        var changed = Change(s => s.Display.GraphWindowMinutes = minutes);
+        _logger.Information("The graph window was changed to {Minutes} minutes.", minutes);
+        return changed;
     }
 
     /// <summary>

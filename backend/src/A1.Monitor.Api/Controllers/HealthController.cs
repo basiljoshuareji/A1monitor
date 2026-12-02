@@ -68,6 +68,6 @@ public sealed class HealthController : ControllerBase
             "running",
             databaseOk ? "available" : "unavailable",
             _store.FilePath,
-            _configuration["Device:Type"] ?? "Mock"));
+            _configuration["Device:Type"] ?? "SerialPort"));
     }
 }

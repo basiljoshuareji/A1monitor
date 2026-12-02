@@ -52,7 +52,7 @@ Dependencies: Api -> Infrastructure -> Core. Core depends on nothing.
 - In the Api project: controllers (Connection, Mode, Settings, Simulation, Archive, Alarms, Live, Health), `MonitorHub` and `SignalRLiveNotifier` (SignalR, behind `ILiveNotifier`), `GlobalExceptionHandler`.
 - `Program.cs`: DI, Serilog (one logger per host), the device chosen by `Device:Type` (Mock or SerialPort), CORS for the Angular origin only, localhost only (host filtering and the Kestrel address), global exception handler, OpenAPI document and the development test page in Development only. `IDbContextFactory` is used instead of a scoped context because the services are singletons.
 
-**Swapping the device:** `DeviceSessionService` depends only on `ISerialDevice` + `IDeviceProtocol`. A config value (`Device:Type`) picks Mock or SerialPort. The protocol class is already the real one, so Phase 5 only verifies the real port against the simulator.
+**Swapping the device:** `DeviceSessionService` depends only on `ISerialDevice` + `IDeviceProtocol`. A config value (`Device:Type`) picks Mock or SerialPort; the default is SerialPort (since Phase 5), and Mock must be asked for. The protocol class is already the real one, so Phase 5 only verifies the real port against the simulator.
 
 ## 5. Data
 | Table | Columns | Notes |
@@ -93,7 +93,7 @@ Dependencies: Api -> Infrastructure -> Core. Core depends on nothing.
 - Every control has a friendly tooltip; disabled controls say why. UI validates (numeric, range, low < high) with plain-word messages; backend validates again.
 
 ## 9. Cross-cutting
-- **Logging:** Serilog, rolling daily file (a console sink only in development), source context; serial traffic at Debug, connect/alarms/errors at Information/Warning/Error; no secrets.
+- **Logging:** Serilog, rolling daily file (a console sink only in development), source context; the repeated polls (`get temperature`, `get pressure`) and their replies at Debug, every other command and reply (mode, manual values) and every settings change (thresholds, rate, graph window) at Information, connect/alarms/errors at Information/Warning/Error; no secrets. `Logging:MinimumLevel` (default Information) switches the polls on with `Debug` (changed in Phase 5, because FR-LOG-03 was not met before).
 - **Config:** `appsettings.json` (host), `settings.json` (user settings), secrets (database).
 - **Security:** localhost only; commands built only through `IDeviceProtocol` (no raw UI text goes to the port).
 - **Code comments:** PDF Appendix 1 class and function headers on every C# file; same style in TypeScript.

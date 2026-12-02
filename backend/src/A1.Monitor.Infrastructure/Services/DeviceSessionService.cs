@@ -4,6 +4,7 @@ using A1.Monitor.Core.Live;
 using A1.Monitor.Core.Models;
 using A1.Monitor.Core.Settings;
 using Serilog;
+using Serilog.Events;
 
 namespace A1.Monitor.Infrastructure.Services;
 
@@ -398,7 +399,10 @@ public sealed class DeviceSessionService : IDisposable
 
         try
         {
-            _logger.Debug("Command: {Command}", command);
+            // The polls (temperature and pressure) repeat every second, so they are logged at Debug;
+            // every other command (mode, manual values) is logged at Information (FR-LOG-03).
+            var trafficLevel = IsPoll(command) ? LogEventLevel.Debug : LogEventLevel.Information;
+            _logger.Write(trafficLevel, "Command: {Command}", command);
             try
             {
                 await _device.SendLineAsync(command, cancellationToken);
@@ -414,7 +418,7 @@ public sealed class DeviceSessionService : IDisposable
             try
             {
                 var reply = await pending.Task;
-                _logger.Debug("Reply: {Reply}", reply.RawLine.Trim());
+                _logger.Write(trafficLevel, "Reply: {Reply}", reply.RawLine.Trim());
                 return reply;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -430,6 +434,13 @@ public sealed class DeviceSessionService : IDisposable
                 _pending = null;
             }
         }
+    }
+
+    // True for the two commands that the acquisition loop repeats every interval.
+    private static bool IsPoll(string command)
+    {
+        return command.StartsWith("get temperature", StringComparison.OrdinalIgnoreCase)
+            || command.StartsWith("get pressure", StringComparison.OrdinalIgnoreCase);
     }
 
     private void OnLineReceived(string line)
