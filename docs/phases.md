@@ -8,7 +8,7 @@
 
 1. **The day is a target, not a gate.** When a phase finishes early we start the next one at once. Time saved is kept for code review and for learning the code.
 2. **Every phase ends with a push to GitLab** (commit on the main branch and a tag, for example `phase-1`).
-3. **Simulator risk.** The simulator and its protocol have no delivery date yet. The real serial protocol lives in a single adapter (`ISerialDevice`). `MockDevice` is used first, and `SimulatorDevice` replaces it later. Only **Phase 5** needs the simulator.
+3. **Simulator.** The simulator and the CLI document arrived on 02-Dec. The serial protocol lives in a single adapter (`ISerialDevice` plus `IDeviceProtocol`). `MockDevice` is used first and speaks the same CLI, and `SerialPortDevice` is verified against the simulator in **Phase 5** (it needs the HHD virtual COM pair).
 4. Every C# file uses the class and function header templates from the PDF (Appendix 1). Serilog is the only logging framework.
 5. Unit tests (MSTest) are written together with the code from Phase 2 onward, and completed in Phase 7.
 
@@ -31,25 +31,26 @@
 - `docs/phases.md` (this file).
 - `docs/design.md` (Design Document draft): architecture, components, data model, sequence flows, device adapter, UI layout.
 - Monorepo skeleton: `docs/`, `backend/`, `frontend/`, `simulator/`, `.gitignore`, `README.md`.
-- `git init`, add the GitLab remote, first push. **Needs the GitLab URL from the team.**
+- `git init`, add the GitLab remote, first push. The remote is the existing `origin` (confirmed 02-Dec); the push waits for the user's agreement.
 - **Exit check:** documents reviewed by the team, repository pushed and tagged `phase-1`.
 
 ### Phase 2 - Backend foundation
 - .NET solution with projects for Core (domain and logic), Infrastructure (serial, database, settings) and Api, plus a test project.
 - Serilog with a rolling file sink (console sink in development only).
 - JSON settings service with defaults, validation, load, save and reset.
-- MS SQL Server schema with EF Core migrations for Sample, Alarm and Calibration.
-- `ISerialDevice` interface and `MockDevice` (generates temperature and pressure, answers the placeholder commands).
-- Placeholder protocol parser and formatter.
-- Unit tests: settings, protocol parser, 4-20 mA conversion.
+- MS SQL Server schema (database `Monitor`) with EF Core migrations for Sample and Alarm (Calibration removed from scope on 02-Dec).
+- `ISerialDevice` interface and `MockDevice` (generates temperature and pressure, answers the real CLI commands).
+- Real CLI protocol parser and formatter (`IDeviceProtocol`; the CLI document arrived on 02-Dec; polling model, CR line ends).
+- Unit tests: settings, protocol parser and formatter, 4-20 mA conversion.
 - **Exit check:** solution builds, tests pass, database created by migration, mock produces samples. Tag `phase-2`.
+- **Status (02-Dec-2026): built, waiting for the user's agreement to commit, tag and push.** The solution `backend/A1.Monitor.sln` builds with no warnings. 181 MSTest tests pass (converter, validator, settings store, CLI format and parse, mock device, protocol and mock together). The migration `InitialCreate` created the `Monitor` database on `.\SQLEXPRESS` with the Samples and Alarms tables. The Api starts on `http://localhost:5034` (loopback only), migrates, logs to `%APPDATA%\A1Monitor\logs\monitor-<date>.log` and answers `GET /api/health`. Not done in Phase 2 on purpose: the real `SerialPortDevice` and the HHD pair (Phase 3 and 5).
 
 ### Phase 3 - Backend services and API
 - Serial port discovery, connect and disconnect (real `SerialPort` adapter shell plus mock).
-- Mode switch (Runtime, Simulation) and device configuration write and read-back.
-- Acquisition loop with configurable rate (1 to 5 s, validated).
-- Threshold and alarm engine (start, end, history).
-- Sample, alarm and calibration persistence (each sample stores the limits active at that time); archive query with down-sampling and a threshold mode (stored or current limits).
+- Mode switch (Runtime, Simulation): `set runtimeMode` or `set simulationMode`, then `get mode` read-back. The other settings are applied by the backend (the device has no commands for them).
+- Acquisition loop that **polls** the device (`get temperature`, `get pressure`) at a configurable rate (1 to 5 s, validated), one exchange at a time with a timeout.
+- Alarm engine with **backend-only thresholds** (low and high from settings.json; start, end, history). Nothing is sent to the device.
+- Sample and alarm persistence (each sample stores the limits active at that time); archive query with down-sampling and a threshold mode (stored or current limits).
 - REST API and SignalR hub (`sample`, `alarm`, `connectionState`, `modeChanged`, `configChanged`).
 - Unit tests: alarm engine, rate handling, API contracts.
 - **Exit check:** an API client (for example Swagger and a small SignalR test page) shows live mock data, alarms and stored samples. Tag `phase-3`.
@@ -64,12 +65,12 @@
 - **Exit check:** full live demo against the backend with `MockDevice`. Tag `phase-4`.
 
 ### Phase 5 - Simulator integration (GATE)
-**This is the first phase that cannot be finished or verified without the simulator and its protocol, baud rate and CLI specification.**
-- `SimulatorDevice` replaces the placeholder protocol (adapter only).
-- Verify connect, runtime data, threshold write and read-back, EEPROM-backed configuration after power cycle.
-- Simulation mode: manual temperature and pressure input.
-- Calibration mode: start, two-point guided calibration, stop, read-back of stored values.
-- If the simulator is late: build Simulation and Calibration screens and backend flows against the mock with the placeholder protocol, then finish the verification when the simulator arrives.
+**The simulator (`simulator_a1.exe`) and the CLI document arrived on 02-Dec. This phase verifies the real serial path. It needs the HHD virtual COM pair (the simulator on one port, the backend on the other) and the confirmed serial settings (9600 8N1 assumed).**
+- `SerialPortDevice` talks to the simulator through the real CLI protocol (adapter only; the protocol class is written in Phase 2).
+- Verify connect, polled runtime data (`get temperature`, `get pressure`), mode write and read-back, the reply framing (CR CR LF) and the alarm behaviour against the backend thresholds. (The threshold commands and NOTIFY lines are not used: the simulator refuses the first and sent none of the second.)
+- Already checked by hand on 02-Dec over the HHD pair (COM14 simulator, COM15 backend side): see specs.md, "Observed on the real simulator". Phase 5 repeats this through `SerialPortDevice`.
+- Simulation mode: manual temperature and pressure input (`set temperature`, `set pressure`).
+- Calibration is out of scope (removed 02-Dec): nothing to build or verify.
 - **Exit check:** all device-dependent acceptance criteria pass against the simulator. Tag `phase-5`.
 
 ### Phase 6 - Archive, polish and hardening
@@ -81,7 +82,7 @@
 ### Phase 7 - Tests, remaining documents and release
 - Complete MSTest unit tests (alarm engine, 4-20 mA mapping, settings, protocol parser, API).
 - Code review with Claude on the full code base and fix findings.
-- Interface Document, Milestone Plan (from this file), Release Note, updates to the Requirements and Design documents. Move to the Tismo templates when shared.
+- Interface Document, Milestone Plan (from this file), Release Note, updates to the Requirements Document and to the Tismo Design Document (`software-design-document.docx`, draft 0.1 already exists). Move the Requirements Document to its Tismo template when shared.
 - Tag the release, rehearse the demo for 08-Dec.
 - **Exit check:** all tests pass, documents delivered, release tagged. Tag `release-1.0`.
 
@@ -89,8 +90,11 @@
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Simulator or its protocol arrives late | Phase 5 slips | Phases 1 to 4 and 6 run on `MockDevice`. Protocol isolated in one adapter. |
-| Real protocol differs a lot from the placeholder | Rework in the adapter and parser | Keep the parser behind an interface and covered by unit tests. |
-| SQL Server details unknown | Phase 2 slips | Ask early (Q5). Use LocalDB or a local instance during development. |
-| Tismo templates arrive late | Documents need reformatting | Keep documents in Markdown so they are easy to move. |
+| ~~Simulator or its protocol arrives late~~ | Closed 02-Dec: the simulator and the CLI document have arrived | Phases 2 to 4 and 6 still run on `MockDevice`; Phase 5 needs the HHD COM pair. |
+| Simulator behaviour differs from the CLI document (serial settings, line ends, replies) | Rework in the adapter and parser | Keep the parser behind an interface and covered by unit tests; test against the simulator early once the COM pair exists. |
+| Calibration removed from scope (02-Dec) | Smaller scope, one requirement fewer to demo | Requirements, specs, design and phases updated; revisit only if the team asks. |
+| SQL Server details unknown | Phase 2 slips | **Closed 02-Dec:** local SQL Server 2025 Express (`.\SQLEXPRESS`), database `Monitor`, `dbcreator` granted and checked. |
+| Developer account is not a local administrator | Driver installs and SQL role changes wait for the `admin` account | Batch such requests. Phases 2 to 4 need no admin rights. |
+| Virtual COM pair not yet created (com0com failed with Code 52; HHD installed) | Real `SerialPortDevice` cannot be tested early | Optional. Use `MockDevice`; create the HHD pair when it is needed (decided 02-Dec). |
+| Tismo templates arrive late (deferred by the team on 02-Dec; Word is not needed until Phase 7) | Documents need reformatting | Keep documents in Markdown so they are easy to move. |
 | Short deadline | Scope too big | Use the *Must* and *Should* priorities in specs.md (M and S). Drop *Should* items first. |

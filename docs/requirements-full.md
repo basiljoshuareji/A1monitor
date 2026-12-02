@@ -22,7 +22,7 @@ This document defines what the PC software of the Temperature and Pressure Monit
 
 ### 1.2 In scope
 - Connection to the device (or simulator) over a USB-UART serial port.
-- Setting the device mode (Runtime, Simulation) and driving Calibration mode.
+- Setting the device mode (Runtime, Simulation).
 - Configuring thresholds, the acquisition rate and reading the configuration back from the device.
 - Live and archived graphs for temperature and pressure.
 - Alarms when a value is outside its threshold range.
@@ -33,6 +33,7 @@ This document defines what the PC software of the Temperature and Pressure Monit
 ### 1.3 Out of scope
 - Firmware (BMP280 and PT1000 acquisition, 4-20 mA output, LED and buzzer control, EEPROM handling). The software only configures it and displays what it reports.
 - Hardware design.
+- Calibration (Calibration mode, the two-point calibration and its stored values). Removed from the software scope on 02-Dec-2026; it stays a firmware matter and the software sends no calibration commands.
 - Any sensor other than BMP280 (pressure) and PT1000 (temperature).
 
 ---
@@ -42,7 +43,7 @@ This document defines what the PC software of the Temperature and Pressure Monit
 ```
  +----------------------+   USB-UART   +---------------------------+   REST + SignalR   +------------------+
  | Device / Simulator   |<------------>| Backend (ASP.NET Core)    |<------------------>| Frontend         |
- | (firmware, 3 modes)  |   serial     |  - serial device adapter  |    (localhost)     | (Angular SPA)    |
+ | (firmware)           |   serial     |  - serial device adapter  |    (localhost)     | (Angular SPA)    |
  +----------------------+              |  - acquisition + alarms   |                    |  - graphs, forms |
                                        |  - settings (JSON file)   |                    +------------------+
                                        |  - Serilog logs           |
@@ -68,8 +69,8 @@ This document defines what the PC software of the Temperature and Pressure Monit
 | 4-20 mA | Industrial current-loop output that the firmware maps from pressure (default 300 hPa = 4 mA, 1100 hPa = 20 mA; the PDF's 400-900 hPa is an example; provisional). |
 | Runtime mode | Firmware reads real sensor values and produces the outputs. |
 | Simulation mode | Firmware takes temperature and pressure values from the CLI (sent by the software) instead of the sensors. |
-| Calibration mode | Firmware performs a 2-point calibration of the temperature sensor. |
-| EEPROM | Non-volatile memory in the device that stores thresholds and calibration values. |
+| Calibration mode | Firmware mode for calibrating the temperature sensor. Out of scope for the software (02-Dec-2026). |
+| EEPROM | Non-volatile memory in the device that stores thresholds (and the firmware's calibration values). |
 | CLI | Command-line interface of the firmware, used over the serial port. |
 | Threshold | A low and a high limit for a measured value. A value outside the range is an alarm condition. |
 | Sample | One reading (temperature, pressure, timestamp) from the device. |
@@ -79,10 +80,10 @@ This document defines what the PC software of the Temperature and Pressure Monit
 ## 4. Assumptions and constraints
 
 1. The device or simulator appears to the PC as a serial (COM) port.
-2. The serial protocol is **not yet available**. A placeholder protocol is assumed (section 7.1). The real one will arrive together with the simulator.
-3. The device sends one sample per acquisition interval (default 1 second) when in Runtime or Simulation mode.
+2. The serial protocol is the firmware CLI received on 02-Dec-2026 (section 7.1; full text in specs.md, "Serial protocol"). Parts of it are still to be confirmed on the simulator (serial settings).
+3. The device does not push readings. The software polls it once per acquisition interval (default 1 second) with `get temperature` and `get pressure`.
 4. The firmware generates the LED, buzzer and 4-20 mA outputs. The software does not drive them.
-5. The software runs on Windows 11 for the review. Microsoft SQL Server (instance and credentials **TBD**) is available on the same machine or network.
+5. The software runs on Windows 11 for the review. Microsoft SQL Server 2025 Express (instance `.\SQLEXPRESS`, Windows authentication, database `Monitor`) is available on the same machine.
 6. The software is used by one operator at a time on a single PC.
 
 ---
@@ -109,15 +110,15 @@ This document defines what the PC software of the Temperature and Pressure Monit
 | FR-MODE-01 | The user can set the device mode to Runtime or Simulation. | Must | 1.f, FW | The mode command is sent and the confirmed mode is shown. |
 | FR-MODE-02 | The software shows the current mode reported by the device. | Must | 1.f | After reconnect the UI shows the device's real mode. |
 | FR-MODE-03 | Features that apply only to a mode are disabled in other modes (for example manual input only in Simulation mode). | Must | 2.b | Disabled controls show a tooltip that explains why. |
-| FR-MODE-04 | Calibration mode is entered and left through the calibration feature (section 5.8). | Must | FW | See FR-CAL. |
+| FR-MODE-04 | ~~Calibration mode is entered and left through the calibration feature (section 5.8).~~ **Removed 02-Dec-2026** (calibration is out of scope). | Removed | FW | None. |
 
 ### 5.3 Data acquisition (FR-ACQ)
 
 | ID | Requirement | Priority | Source | Acceptance |
 |---|---|---|---|---|
 | FR-ACQ-01 | The software acquires temperature and pressure values from the device continuously while connected. | Must | 1.g | Both values update on screen while connected. |
-| FR-ACQ-02 | The latest temperature (°C), pressure (hPa) and the derived 4-20 mA value are shown as numbers with units. | Must | 1.g, FW | Values match the data sent by the device. The mA value follows 300 hPa = 4 mA to 1100 hPa = 20 mA (linear, provisional). |
-| FR-ACQ-03 | The user can set the data acquisition rate. The default is 1 second. | Must | 1.j, FW | A changed rate takes effect without restarting the app. Allowed range is 1s to 5s |
+| FR-ACQ-02 | The latest temperature (°C), pressure (mbar, the same value as hPa) and the derived 4-20 mA value are shown as numbers with units. | Must | 1.g, FW | Values match the data sent by the device. The mA value is computed by the backend (the CLI has no mA command) and follows 300 mbar = 4 mA to 1100 mbar = 20 mA (linear, provisional). |
+| FR-ACQ-03 | The user can set the data acquisition rate. The default is 1 second. | Must | 1.j, FW | A changed rate takes effect without restarting the app. Allowed range is 1s to 5s. The rate is the backend polling interval (the CLI has no rate command). |
 | FR-ACQ-04 | Every sample carries a timestamp assigned when it is received by the backend. | Must | 1.o | Stored samples have timestamps in order. |
 | FR-ACQ-05 | Invalid or malformed data from the device is rejected, logged and does not stop acquisition. | Must | 2.b | A bad line is logged with a warning and the next good line is shown. |
 
@@ -125,21 +126,21 @@ This document defines what the PC software of the Temperature and Pressure Monit
 
 | ID | Requirement | Priority | Source | Acceptance |
 |---|---|---|---|---|
-| FR-THR-01 | The user can set a low and a high threshold for temperature. | Must | 1.c | Values are accepted, validated and sent to the device. |
+| FR-THR-01 | The user can set a low and a high threshold for temperature. | Must | 1.c | Values are accepted, validated, saved in the settings and used by the backend to decide alarms. They are not sent to the device (see FR-THR-04). |
 | FR-THR-02 | The user can set a low and a high threshold for pressure. | Must | 1.h | Same as FR-THR-01 for pressure. |
 | FR-THR-03 | Input is validated: numeric, within the sensor range, and low is less than high. Invalid input is explained in friendly words. | Must | 2.b | Entering low above high shows a message and blocks Apply. |
-| FR-THR-04 | Thresholds are applied to the device and read back so that the screen shows what the device really holds. | Must | 1.n, FW | After Apply, the displayed values equal the values read from the device. |
+| FR-THR-04 | Thresholds are **backend-only**: the backend keeps them (saved in settings.json) and checks every sample that arrives over the serial port against them. They are never written to the device. | Must | 1.n | After Apply, a value outside the new range raises an alarm on the next sample, and the screen shows the values the backend holds. **Decision 02-Dec-2026:** the simulator cannot set or read thresholds (`set temperatureThreshold` and `set pressureThreshold` answer `ACK 2`, and the get commands return the current value), so the original wording "apply to the device and read back" is dropped. |
 | FR-THR-05 | The software provides initial default thresholds (section 8.3). | Must | 1.n | A first run shows the default values. |
 
 ### 5.5 Alarms (FR-ALM)
 
 | ID | Requirement | Priority | Source | Acceptance |
 |---|---|---|---|---|
-| FR-ALM-01 | An alarm is raised when a temperature or pressure value is outside its threshold range. | Must | 1.d | A value below low or above high raises an alarm. |
+| FR-ALM-01 | An alarm is raised when a temperature or pressure value is outside its threshold range. | Must | 1.d | A value below low or above high raises an alarm, and the alarm record says which one (FR-ALM-03). **Confirmed 02-Dec-2026:** both limits are set by the user; the value that is checked is the one received over the serial port. |
 | FR-ALM-02 | An active alarm is shown with a clear visual indicator that states the cause (for example "Temperature below low limit: 12.4 °C < 15.0 °C"). | Must | 1.d | The banner appears with the correct text and clears when the value returns in range. |
 | FR-ALM-03 | Every alarm start and end is stored with timestamp, quantity, value, limit and type (low or high) in the alarms table of database | Must | 1.d, 1.o | The alarm history shows entries after a test run. |
 | FR-ALM-04 | The user can acknowledge an alarm. Acknowledging hides the banner but keeps the history. A new alarm shows again. | Should | 2.b | Acknowledge hides the active banner for that event only. |
-| FR-ALM-05 | A buzzer icon pops up in the screen to show value is outside threshold | Must | 1.d | No need to generate audible sound |
+| FR-ALM-05 | A buzzer icon pops up in the screen to show value is outside threshold | Must | 1.d | No need to generate audible sound. **Confirmed 02-Dec-2026:** on-screen icon only; the software never sends `set buzzer` to the device. |
 
 ### 5.6 Graphs and display (FR-GRF)
 
@@ -160,23 +161,25 @@ This document defines what the PC software of the Temperature and Pressure Monit
 | FR-SIM-01 | In Simulation mode the user can enter a temperature and a pressure value manually and send them to the firmware. | Must | 1.i | The sent values appear as the next sample and drive the alarms. |
 | FR-SIM-02 | Manual inputs are validated against the sensor range. | Must | 2.b | Out-of-range entry is refused with a message. |
 
-### 5.8 Calibration (FR-CAL)
+### 5.8 Calibration (FR-CAL) - REMOVED FROM SCOPE (02-Dec-2026)
+
+Calibration stays a firmware matter. The software sends no calibration commands, shows no calibration screens and stores no calibration records. The IDs below are kept so that the traceability stays clear.
 
 | ID | Requirement | Priority | Source | Acceptance |
 |---|---|---|---|---|
-| FR-CAL-01 | The user can start and stop calibration mode from the software (CLI start and stop commands). | Must | FW | Start puts the device in Calibration mode. Stop returns it to the previous mode. |
-| FR-CAL-02 | The software guides a 2-point temperature calibration step by step: low reference point, then high reference point. | Must | FW | The user can complete both points in sequence. |
-| FR-CAL-03 | For each point the user enters the reference temperature, and the software sends the capture command to the device. | Must | FW | Reference and raw value are shown after capture. |
-| FR-CAL-04 | Calibration values are stored by the device in EEPROM, and the software reads and shows them. | Must | FW | After power cycle, the shown calibration values are the same. |
-| FR-CAL-05 | Calibration results are logged and stored in the database with a timestamp. | Should | 1.o | Calibration history is visible. |
+| FR-CAL-01 | ~~Start and stop calibration mode from the software.~~ | Removed | FW | None. |
+| FR-CAL-02 | ~~Guided 2-point temperature calibration.~~ | Removed | FW | None. |
+| FR-CAL-03 | ~~Reference temperature entry and capture command per point.~~ | Removed | FW | None. |
+| FR-CAL-04 | ~~Read and show the calibration values stored in the device.~~ | Removed | FW | None. |
+| FR-CAL-05 | ~~Calibration results stored in the database.~~ | Removed | 1.o | None. |
 
 ### 5.9 Configuration persistence (FR-CFG)
 
 | ID | Requirement | Priority | Source | Acceptance |
 |---|---|---|---|---|
 | FR-CFG-01 | The software has built-in default values for all settings. | Must | 1.n | A fresh install shows defaults. |
-| FR-CFG-02 | The configuration (thresholds, acquisition rate, mode) can be written to the device and read back from the device. | Must | 1.n, FW | "Read from device" replaces screen values with the device values. |
-| FR-CFG-03 | The user can reset all settings to defaults with a confirmation step. | Must | 1.n | Reset restores defaults on screen and on the device. |
+| FR-CFG-02 | The mode is written to the device and read back from the device. The other settings (thresholds, acquisition rate) are kept by the backend, because the device has no commands for them. | Must | 1.n, FW | After a mode change and after a reconnect, the screen shows the mode that the device reports (`get mode`). |
+| FR-CFG-03 | The user can reset all settings to defaults with a confirmation step. | Must | 1.n | Reset restores the defaults on screen and in settings.json. |
 | FR-CFG-04 | Settings are saved to a file in **JSON** format. | Must | 1.p | The JSON file is created and is human readable. |
 | FR-CFG-05 | On start-up the software loads the saved settings automatically (remembers the previous session). | Must | 2.b | Restart shows the same settings. |
 | FR-CFG-06 | If the settings file is missing or corrupt, the software starts with defaults, logs a warning and tells the user. | Must | 2.b | Deleting or corrupting the file does not crash the app. |
@@ -186,7 +189,7 @@ This document defines what the PC software of the Temperature and Pressure Monit
 | ID | Requirement | Priority | Source | Acceptance |
 |---|---|---|---|---|
 | FR-DAT-01 | Every acquired sample is saved in the MS SQL Server database. | Must | 1.o | Rows appear in the Samples table during acquisition. |
-| FR-DAT-02 | Alarm events and calibration records are saved in the database. | Must | 1.o | Rows appear in the Alarms and Calibrations tables. |
+| FR-DAT-02 | Alarm events are saved in the database. | Must | 1.o | Rows appear in the Alarms table. |
 | FR-DAT-03 | The user can select a date and time range and view the archived data as a graph (temperature and pressure). User can also select whether to use the current thresholds or thresholds that were active when the sample was stored| Must | 1.k | Selecting a range draws the stored data. |
 | FR-DAT-04 | The archive graph also uses green and red colouring against the thresholds that were active when the sample was stored or the current ones This choice is taken from the user. | Must | 1.m | Out-of-range archived points are red. |
 | FR-DAT-05 | If the database is not reachable, live monitoring continues and the user sees a warning; samples during the outage are not saved. | Should | 2.b | Stopping SQL Server does not stop the live graph. |
@@ -252,23 +255,25 @@ This document defines what the PC software of the Temperature and Pressure Monit
 
 The detailed definitions go into the Interface Document (later phase). This section fixes the shape.
 
-### 7.1 Device serial interface (PLACEHOLDER - TBD with the simulator)
+### 7.1 Device serial interface (the firmware CLI, received 02-Dec-2026)
 
-> **The following is an assumed protocol so development can start. It is replaced when the simulator specification arrives. Only the adapter changes, nothing else.**
+The full command list is in `specs.md`, "Serial protocol". The source is `Head start project_A1_CLI Document.xlsx - Sheet1.pdf`. Summary:
 
-- Transport: serial, assumed 115200 baud, 8 data bits, no parity, 1 stop bit (8N1). Parameters are user-configurable (FR-CONN-01).
-- Format: ASCII, one message per line, ending with CR LF.
-- Software to device (assumed): `MODE RUN|SIM|CAL`, `SET TEMP_LOW <v>`, `SET TEMP_HIGH <v>`, `SET PRES_LOW <v>`, `SET PRES_HIGH <v>`, `SET RATE <ms>`, `GET CFG`, `SIM <temp> <pressure>`, `CAL START`, `CAL POINT <1|2> <reference>`, `CAL STOP`.
-- Device to software (assumed): `DATA,<temp>,<pressure>,<mA>` per sample, `CFG,...` configuration report, `ACK` or `ERR,<text>`.
+- Transport: serial, 9600 baud, 8 data bits, no parity, 1 stop bit (8N1) assumed from the simulator default. **To be confirmed.** Parameters are user-configurable (FR-CONN-01).
+- Format: ASCII, one message per line. The document says CR; the simulator accepts commands ended with CR and ends its replies with CR CR LF. The reader splits on CR and LF and skips empty lines.
+- Software to device: `set` commands (reply `ACK <code>`: 0 ok, 1 invalid argument, 2 invalid command, 3 cannot be processed in the current mode) and `get` commands (reply `RSP ...`). The software uses: `set runtimeMode`, `set simulationMode`, `set temperature|pressure <v>` (Simulation mode), `set temperatureUnit`, `set pressureUnit mbar`, `set buzzer on|off`, `get mode`, `get temperature`, `get pressure`, `get alarmStatus`. The threshold commands are **not used** (thresholds are backend-only, FR-THR-04).
+- Observed on the real simulator (02-Dec-2026, details in specs.md): replies end in CR CR LF; the mode words are `RUNTIME` and `SIMULATION`; the default pressure unit is shown as `hPa`; an unknown get gives `RSP ERROR`; no NOTIFY line was seen.
+- Device to software without a request: `NOTIFY PRS|TMP|SYS_ERROR <0|1>`.
+- The calibration commands in the CLI are not used (calibration is out of scope).
 
 ### 7.2 Backend to frontend
 
-- **REST (JSON):** connection, mode, settings, thresholds, calibration, archive query, alarm history.
+- **REST (JSON):** connection, mode, settings, thresholds, archive query, alarm history.
 - **SignalR hub:** live events: `sample`, `alarm`, `connectionState`, `modeChanged`, `configChanged`.
 
 ### 7.3 Backend to database
 
-- Entity Framework Core with MS SQL Server. Tables: Samples, Alarms, Calibrations (section 8.1).
+- Entity Framework Core with MS SQL Server. Tables: Samples and Alarms (section 8.1).
 
 ---
 
@@ -280,15 +285,13 @@ The detailed definitions go into the Interface Document (later phase). This sect
 |---|---|
 | Sample | Id, Timestamp (UTC), Temperature (°C), Pressure (hPa), CurrentMa, Mode, TemperatureInRange, PressureInRange |
 | Alarm | Id, StartTime, EndTime (null while active), Quantity (Temperature or Pressure), Type (Low or High), Value, Limit, Acknowledged |
-| Calibration | Id, Timestamp, Point (1 or 2), ReferenceTemperature, RawValue, Offset, Gain (names depend on the device **TBD**) |
-
 ### 8.2 Settings file (JSON)
 
 Example, with field names as proposed (final names in the design document):
 
 ```json
 {
-  "connection": { "portName": "COM3", "baudRate": 115200, "dataBits": 8, "parity": "None", "stopBits": "One" },
+  "connection": { "portName": "COM3", "baudRate": 9600, "dataBits": 8, "parity": "None", "stopBits": "One" },
   "mode": "Runtime",
   "acquisitionRateSeconds": 1,
   "temperature": { "low": 15.0, "high": 50.0 },
@@ -307,7 +310,7 @@ Example, with field names as proposed (final names in the design document):
 | Pressure low | 300 hPa | BMP280 measuring range; matches the bottom of the 4-20 mA range. **Provisional, confirm with firmware.** |
 | Pressure high | 1100 hPa | BMP280 measuring range; matches the top of the 4-20 mA range. **Provisional, confirm with firmware.** |
 | Mode | Runtime | |
-| Baud rate | 115200 | Placeholder. |
+| Baud rate | 9600 | The simulator default. **To confirm** (serial settings). |
 
 ---
 
@@ -348,11 +351,11 @@ The project is accepted at the review when, using the simulator or the mock devi
 1. The user connects and disconnects with chosen parameters, and the status is correct.
 2. Temperature and pressure appear live as numbers and graphs, with the 4-20 mA value shown.
 3. Values inside the thresholds are green and outside are red, and an alarm banner and a buzzer icon show and clear correctly.
-4. Thresholds, rate and mode can be changed, are applied to the device and read back.
+4. Thresholds and rate can be changed and take effect in the backend (an out-of-range value raises an alarm); the mode can be changed and is read back from the device.
 5. Simulation mode accepts manual values and these drive the display and alarms.
-6. Calibration can be started, run for two points, and stopped, and values are shown after reading back from the device.
+6. ~~Calibration~~ (removed from scope 02-Dec-2026; this item is intentionally empty so the numbering stays stable).
 7. Restarting the application restores the previous settings. Reset to defaults works.
-8. Samples, alarms and calibrations are in the SQL Server database, and a past range can be viewed as a graph.
+8. Samples and alarms are in the SQL Server database, and a past range can be viewed as a graph.
 9. Serilog logs exist for the session.
 10. Source files carry the header comments, and MSTest unit tests pass.
 
@@ -400,18 +403,20 @@ The project is accepted at the review when, using the simulator or the mock devi
 
 | # | Question or assumption | Needed by |
 |---|---|---|
-| Q1 | Serial protocol, baud rate and CLI commands: arrive with the simulator (section 7.1 is a placeholder). | Phase 5 |
+| Q1 | Serial protocol and CLI commands. **Resolved (02-Dec-2026):** the CLI document arrived (section 7.1). Still open: baud rate and the other serial settings (9600 8N1 assumed), to be confirmed on the simulator. | Phase 5 |
 | Q2 | Allowed range of the acquisition rate. **Resolved:** 1 s to 5 s (FR-ACQ-03). | Closed |
 | Q3 | Default values for temperature high, pressure low and pressure high (section 8.3). | Phase 3 |
 | Q4 | Is a browser beep on alarm needed? **Resolved:** no sound; a buzzer icon is shown (FR-ALM-05). | Closed |
-| Q5 | MS SQL Server instance name, authentication and database name. | Phase 2 |
-| Q6 | Angular and .NET versions to use (proposal: current LTS of each). | Phase 2 |
-| Q7 | Tismo document templates and the Redmine project/issue to log time against. | Phase 1 to 7 |
-| Q8 | GitLab repository URL and branch strategy. | Phase 1 |
+| Q5 | MS SQL Server instance name, authentication and database name. **Resolved (02-Dec-2026):** SQL Server 2025 Express, instance `.\SQLEXPRESS`, Windows authentication, database `Monitor`. | Closed |
+| Q6 | Angular and .NET versions to use. **Resolved (02-Dec-2026):** .NET 10 (LTS) and Angular 22. | Closed |
+| Q7 | Tismo document templates and the Redmine project/issue to log time against. **Deferred (02-Dec-2026):** not needed now. | Phase 7 |
+| Q8 | GitLab repository URL and branch strategy. **Resolved (02-Dec-2026):** the existing `origin` remote (`http://tismotrainees.tismotech.in/basiljoshua/trainingproj.git`); commits go on `main` with a tag per phase. | Closed |
 | Q9 | Should the alarm use hysteresis (a small margin) to avoid flicker near a limit? The PDF does not say. Proposed: no hysteresis in the first version. | Phase 3 |
 | Q10 | Archive colouring uses thresholds at the time of storing or the current ones. **Resolved:** the user chooses (FR-DAT-03, FR-DAT-04). | Closed |
 | Q11 | The PDF says the graph Y axis is "Temperature", but items 1.g and 1.h need pressure too. This spec adds a pressure graph. | Resolved here, confirm |
 | Q12 | The PDF date "01-Dec-26" is read as 1 December 2026. | Confirm |
+| Q13 | Calibration in the software. **Resolved (02-Dec-2026):** removed from scope (section 5.8). It remains a firmware matter. | Closed |
+| Q14 | The device cannot set or read thresholds. **Resolved (02-Dec-2026):** thresholds are backend-only (FR-THR-04). Still to ask the simulator owner, not blocking: whether the firmware has working threshold commands and sends NOTIFY lines. | Closed |
 
 ---
 
@@ -432,7 +437,7 @@ The project is accepted at the review when, using the simulator or the mock devi
 | 1.k | View archived data as graph | FR-DAT-03, FR-DAT-04, FR-DAT-06 |
 | 1.l | Current values graph, X time, Y temperature | FR-GRF-02 |
 | 1.m | Green within, red outside threshold | FR-GRF-04, FR-DAT-04 |
-| 1.n | Config saved and retrieved from device, defaults, reset | FR-CFG-01 to FR-CFG-03, FR-THR-04, FR-THR-05 |
+| 1.n | Config saved and retrieved (mode from the device; thresholds and rate in the backend), defaults, reset | FR-CFG-01 to FR-CFG-03, FR-THR-04, FR-THR-05 |
 | 1.o | Acquired data saved in database | FR-DAT-01, FR-DAT-02, FR-ACQ-04 |
 | 1.p | Settings saved in JSON file | FR-CFG-04, FR-CFG-05 |
 | 1.q | Serilog logging | FR-LOG-01 to FR-LOG-03, CON-07 |
@@ -446,7 +451,7 @@ The project is accepted at the review when, using the simulator or the mock devi
 | 2.b | No spelling or grammar mistakes | NFR-USE-06 |
 | 3.a-g | Documentation | Section 10 |
 | 4.a-f | Development environment and tools | CON-01 to CON-06 |
-| FW | Runtime / Simulation / Calibration modes | FR-MODE-01 to 04, FR-SIM, FR-CAL |
-| FW | Calibration start and stop through CLI, values in EEPROM | FR-CAL-01 to FR-CAL-04 |
-| FW | Thresholds stored in EEPROM, restored on power cycle | FR-CFG-02 |
+| FW | Runtime / Simulation modes (Calibration mode removed from scope 02-Dec-2026) | FR-MODE-01 to 03, FR-SIM |
+| FW | Calibration start and stop through CLI, values in EEPROM | Removed from scope (FR-CAL-01 to FR-CAL-05 removed) |
+| FW | Thresholds stored in EEPROM, restored on power cycle | Not applicable: thresholds are backend-only (FR-THR-04) |
 | FW | Pressure mapped to 4-20 mA | FR-ACQ-02 |

@@ -1,0 +1,157 @@
+using A1.Monitor.Core.Settings;
+
+namespace A1.Monitor.Tests.Core;
+
+//////////////////////////////////////////////////////////////////////////
+/// <summary>
+/// Tests for settings validation (FR-THR-03, FR-ACQ-03, FR-SIM-02, NFR-REL-03).
+/// </summary>
+//////////////////////////////////////////////////////////////////////////
+[TestClass]
+public class SettingsValidatorTests
+{
+    /// <summary>The default settings pass.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    public void Defaults_AreValid()
+    {
+        Assert.IsTrue(SettingsValidator.Validate(AppSettings.Default()).IsValid);
+    }
+
+    /// <summary>Only 1 to 5 seconds are accepted for the acquisition rate.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    [DataRow(1, true)]
+    [DataRow(3, true)]
+    [DataRow(5, true)]
+    [DataRow(0, false)]
+    [DataRow(6, false)]
+    [DataRow(-1, false)]
+    public void AcquisitionRate_MustBeOneToFiveSeconds(int seconds, bool expectedValid)
+    {
+        Assert.AreEqual(expectedValid, SettingsValidator.ValidateAcquisitionRate(seconds).IsValid);
+    }
+
+    /// <summary>A low limit that is not below the high limit is refused with a plain message.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    [DataRow(40.0, 20.0)]
+    [DataRow(30.0, 30.0)]
+    public void Temperature_LowMustBeBelowHigh(double low, double high)
+    {
+        var result = SettingsValidator.ValidateTemperatureLimits(low, high);
+
+        Assert.IsFalse(result.IsValid);
+        Assert.AreEqual("The low temperature limit must be lower than the high temperature limit.", result.Errors[0]);
+    }
+
+    /// <summary>Limits outside the sensor range are refused.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    [DataRow(-60.0, 40.0)]
+    [DataRow(10.0, 151.0)]
+    public void Temperature_MustBeInsideTheSensorRange(double low, double high)
+    {
+        Assert.IsFalse(SettingsValidator.ValidateTemperatureLimits(low, high).IsValid);
+    }
+
+    /// <summary>Pressure limits follow the same rules with the BMP280 range.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    [DataRow(300.0, 1100.0, true)]
+    [DataRow(400.0, 900.0, true)]
+    [DataRow(200.0, 900.0, false)]
+    [DataRow(400.0, 1200.0, false)]
+    [DataRow(900.0, 400.0, false)]
+    public void Pressure_Rules(double low, double high, bool expectedValid)
+    {
+        Assert.AreEqual(expectedValid, SettingsValidator.ValidatePressureLimits(low, high).IsValid);
+    }
+
+    /// <summary>A value that is not a real number is refused.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    public void NotANumber_IsRefused()
+    {
+        Assert.IsFalse(SettingsValidator.ValidateTemperatureLimits(double.NaN, 40).IsValid);
+        Assert.IsFalse(SettingsValidator.ValidatePressureLimits(400, double.PositiveInfinity).IsValid);
+        Assert.IsFalse(SettingsValidator.ValidateSimulationTemperature(double.NaN).IsValid);
+    }
+
+    /// <summary>Manual Simulation values are checked against the sensor range.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    public void SimulationInput_MustBeInsideTheSensorRange()
+    {
+        Assert.IsTrue(SettingsValidator.ValidateSimulationTemperature(23.5).IsValid);
+        Assert.IsFalse(SettingsValidator.ValidateSimulationTemperature(500).IsValid);
+        Assert.IsTrue(SettingsValidator.ValidateSimulationPressure(650).IsValid);
+        Assert.IsFalse(SettingsValidator.ValidateSimulationPressure(50).IsValid);
+    }
+
+    /// <summary>The graph window must be 1, 6 or 12 hours.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    [DataRow(60, true)]
+    [DataRow(360, true)]
+    [DataRow(720, true)]
+    [DataRow(90, false)]
+    [DataRow(0, false)]
+    public void GraphWindow_MustBeOneOfTheOptions(int minutes, bool expectedValid)
+    {
+        var settings = AppSettings.Default();
+        settings.Display.GraphWindowMinutes = minutes;
+
+        Assert.AreEqual(expectedValid, SettingsValidator.Validate(settings).IsValid);
+    }
+
+    /// <summary>Bad serial parameters are refused.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    public void SerialParameters_AreChecked()
+    {
+        var badBaud = AppSettings.Default();
+        badBaud.Connection.BaudRate = 0;
+        var badBits = AppSettings.Default();
+        badBits.Connection.DataBits = 9;
+
+        Assert.IsFalse(SettingsValidator.Validate(badBaud).IsValid);
+        Assert.IsFalse(SettingsValidator.Validate(badBits).IsValid);
+    }
+
+    /// <summary>The 4-20 mA range must have its low pressure below its high pressure.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    public void CurrentLoopRange_LowMustBeBelowHigh()
+    {
+        var settings = AppSettings.Default();
+        settings.CurrentLoop.LowHpa = 900;
+        settings.CurrentLoop.HighHpa = 400;
+
+        Assert.IsFalse(SettingsValidator.Validate(settings).IsValid);
+    }
+
+    /// <summary>Several problems are all reported together.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    public void SeveralProblems_AreAllListed()
+    {
+        var settings = AppSettings.Default();
+        settings.AcquisitionRateSeconds = 99;
+        settings.Temperature.Low = 60;
+        settings.Temperature.High = 20;
+        settings.Display.GraphWindowMinutes = 7;
+
+        var result = SettingsValidator.Validate(settings);
+
+        Assert.HasCount(3, result.Errors);
+    }
+
+    /// <summary>A null settings object is a programming error.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    public void NullSettings_Throws()
+    {
+        Assert.ThrowsExactly<ArgumentNullException>(() => SettingsValidator.Validate(null!));
+    }
+}

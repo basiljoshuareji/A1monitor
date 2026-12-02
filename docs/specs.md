@@ -8,7 +8,7 @@ PC software to connect to a monitoring device (BMP280 pressure, PT1000 temperatu
 - **Backend:** ASP.NET Core. Owns serial port, acquisition, alarms, SQL Server, settings JSON, Serilog.
 - **Frontend:** Angular. Receives live data from the backend over SignalR.
 - **Device access:** behind `ISerialDevice`. A built-in `MockDevice` is used until the simulator arrives.
-- **Config source:** the device wins. On connect the app reads the device config, shows it and saves it to the JSON file.
+- **Config source:** only the mode lives on the device, and there the device wins: on connect the app reads the real mode (`get mode`) and shows it. The thresholds, the acquisition rate and the other settings live in the JSON file and are applied by the backend (the simulator cannot set or read thresholds).
 - **Run mode:** one process. The backend also serves the built Angular app.
 
 ## Requirements
@@ -19,7 +19,7 @@ PC software to connect to a monitoring device (BMP280 pressure, PT1000 temperatu
 
 **Modes**
 - M Set mode Runtime or Simulation and show the device's real mode [1.f]
-- M Calibration mode is entered and left through the calibration feature [FW]
+- (Calibration mode: removed from scope on 02-Dec-2026; it stays a firmware matter.)
 
 **Acquisition**
 - M Temperature (°C) and pressure (hPa) acquired continuously; default every 1 s [1.g]
@@ -29,12 +29,14 @@ PC software to connect to a monitoring device (BMP280 pressure, PT1000 temperatu
 
 **Thresholds**
 - M Low and high limit for temperature [1.c] and for pressure [1.h]
-- M Validate input (numeric, low < high); apply to device and read back what the device holds [1.n]
+- M Validate input (numeric, inside the sensor range, low < high) [1.n]
+- M Thresholds are **backend-only** (decision 02-Dec-2026): the user sets them in the app, they are saved in settings.json and the backend raises an alarm whenever a value that arrives over the serial port is below the low or above the high limit. They are never sent to the device, because the simulator cannot set or read them.
 
 **Alarms**
 - M Alarm when a value is outside its range, with clear text and cause; clears when back in range [1.d]
 - M Alarm history stored (time, quantity, value, limit) [1.o]
-- M A buzzer icon appears on screen while a value is outside its range; no audible sound [1.d]
+- M A buzzer icon appears on screen while a value is outside its range; no audible sound [1.d]. **Confirmed 02-Dec-2026:** the on-screen icon only. The software does not send `set buzzer on|off` to the device.
+- M **Confirmed 02-Dec-2026:** an alarm starts when a value is below the low limit or above the high limit (both limits are set by the user), and the alarm record says which one (type Low or High).
 - S Acknowledge an alarm
 
 **Graphs**
@@ -49,18 +51,16 @@ PC software to connect to a monitoring device (BMP280 pressure, PT1000 temperatu
 **Simulation input**
 - M In Simulation mode, send manual temperature and pressure to the firmware, validated [1.i]
 
-**Calibration**
-- M Start and stop calibration from the software (CLI commands) [FW]
-- M Guided 2-point temperature calibration (low point, high point); values stored in device EEPROM and read back [FW]
+**Calibration:** removed from scope on 02-Dec-2026 (firmware only). The software sends no calibration commands and has no calibration screens or tables.
 
 **Configuration**
 - M Built-in defaults; reset to defaults with a confirmation [1.n]
-- M Write configuration to the device and read it back [1.n]
+- M Mode is written to the device and read back (`set runtimeMode` or `set simulationMode`, then `get mode`); the other settings are applied by the backend, since the device has no commands for them [1.n]
 - M Save settings to a JSON file and load them automatically on start [1.p, 2.b]
 - M Missing or corrupt settings file: start with defaults, warn the user
 
 **Storage and logging**
-- M Save every sample in MS SQL Server [1.o]; also alarms and calibrations
+- M Save every sample in MS SQL Server [1.o]; also alarms
 - S If the database is down, live view continues and a warning is shown (samples during the outage are not saved)
 - M Serilog in all C# projects, rolling file [1.q]
 
@@ -82,10 +82,58 @@ PC software to connect to a monitoring device (BMP280 pressure, PT1000 temperatu
 | Pressure low / high | 300 hPa / 1100 hPa (BMP280 range; provisional) |
 | 4-20 mA scale | 300 hPa = 4 mA, 1100 hPa = 20 mA (provisional) |
 | Mode | Runtime |
-| Baud rate | 115200 (placeholder) |
+| Baud rate | 9600 (the simulator default; to confirm) |
 
-## Serial protocol (PLACEHOLDER until the simulator arrives)
-ASCII lines, CR LF. To device: `MODE RUN|SIM|CAL`, `SET TEMP_LOW|TEMP_HIGH|PRES_LOW|PRES_HIGH <v>`, `SET RATE <ms>`, `GET CFG`, `SIM <t> <p>`, `CAL START|POINT <n> <ref>|STOP`. From device: `DATA,<t>,<p>,<mA>`, `CFG,...`, `ACK`, `ERR,<text>`. Only the protocol adapter changes when the real one arrives.
+## Serial protocol (REAL CLI, from `Head start project_A1_CLI Document.xlsx - Sheet1.pdf`, received 02-Dec-2026)
+The old placeholder (`DATA,...` pushed every second, `SET TEMP_LOW`, `GET CFG`) is **obsolete**. Commands and responses are ASCII lines ended by **CR only**. The device never pushes readings: the backend **polls**. Only the protocol adapter (`IDeviceProtocol`) changes.
+
+**Set commands** (reply `ACK <code>`; code 0 ok, 1 invalid argument, 2 invalid command, 3 cannot be processed in the current mode): `set runtimeMode`, `set simulationMode`, `set calibrationMode`, `set calibrationValue`, `set pressure <v> [unit]`, `set temperature <v> [unit]`, `set temperatureThreshold <v> [unit]`, `set pressureThreshold <v> [unit]`, `set temperatureUnit C|F`, `set pressureUnit psi|mbar`, `set calibrationReset`, `set buzzer on|off`. The four numeric commands take a floating point value. The unit is optional and defaults to the current unit.
+
+**Get commands** (reply `RSP ...`): `get mode` gives `RSP RUNTIMEMODE|SIMULATIONMODE|CALIBRATIONMODE`; `get temperature [unit]` gives `RSP <t> <C|F>`; `get pressure [unit]` gives `RSP <p> <PSI|MBAR>`; `get temperatureUnit`, `get pressureUnit`; `get temperatureThreshold [unit]`, `get pressureThreshold [unit]`; `get calibrationSlope`, `get calibrationIntercept`; `get alarmStatus` gives `RSP TMP <0|1> PRS <0|1> SYS_ERROR <0|1>`.
+
+**Notifications** (sent by the device when the state changes): `NOTIFY PRS <0|1>`, `NOTIFY TMP <0|1>`, `NOTIFY SYS_ERROR <0|1>`.
+
+**Simulator** (`simulator_a1.exe`, a Tkinter app, "Hardware Simulator"): it opens one COM port (default 9600 baud) and the main app uses the paired port, so a virtual COM pair is needed. It has sine, square and constant wave generators for temperature and pressure, and starts in Simulation mode at 25 C and 400 hPa.
+
+**Decisions (02-Dec-2026):** the pressure unit is **mbar** (same value as hPa). **Thresholds are backend-only** (low and high, saved in settings.json, checked by the backend on every polled sample; they replace the earlier idea of a device high limit, which this simulator cannot do). The software does not send `set ...Threshold` or `get ...Threshold` and does not use the device's own alarm flags for its alarms. The acquisition rate (1 to 5 s) is the backend polling interval. 4-20 mA is computed in the backend (no CLI command).
+
+**Observed on the real simulator (02-Dec-2026, over the HHD pair: simulator on COM14, backend side on COM15, 9600 8N1).** Receiving data works. The simulator differs from the CLI document:
+- **Line ends:** every reply ends with **CR CR LF**, not CR. The serial adapter must split on CR and LF and skip empty lines. The simulator accepted commands ended with a single CR.
+- **Latency:** the first byte of a reply arrives after about 80 to 115 ms. One poll of temperature plus pressure takes about 0.2 s.
+- **Mode words:** `get mode` answers `RSP RUNTIME` or `RSP SIMULATION` (not `RUNTIMEMODE` or `SIMULATIONMODE`). The parser accepts both forms. `CALIBRATION` was not tested.
+- **Units:** `get pressure` answers `RSP 400.00 hPa` with the default unit, `MBAR` when `mbar` is given in the command, and `get pressureUnit` answers `hPa` after `set pressureUnit mbar`. The parser accepts `hPa`, `MBAR` and `PSI`. The simulator does not check units in `set` (`set temperature 23 K` gives `ACK 0`).
+- **Errors:** an unknown `get` gives `RSP ERROR` (not an ACK); an unknown command such as `hello` gives `ACK 2`; a bad number gives `ACK 1`; `set temperature` or `set pressure` in Runtime mode gives `ACK 3`. The simulator does not check the sensor range (it accepted 100 hPa), so the backend must.
+- **Alarm flags:** `get alarmStatus` works and its flags follow the window shown in the simulator's Thresholds panel (temperature 20 to 30 C, pressure 400 to 900 hPa). The application does not use these flags (see the decision below).
+- **Thresholds cannot be set or read through the CLI in this build.** `set temperatureThreshold` and `set pressureThreshold` always answer `ACK 2` (also with a unit, and in both modes). `get temperatureThreshold` and `get pressureThreshold` return the **current temperature or pressure**, not a limit. The limits in the Thresholds panel are display only. The file `storage_a3.json` (`tags`, `temp_threshold` 15.0, `mode`) did not change during the tests.
+- **No `NOTIFY` line was seen** after a manual value crossed a limit in Simulation mode (checked for 2.5 s). Alarms must be read with `get alarmStatus` or decided in the backend. Wave-driven crossings were not tested.
+- The files `simulator_a1.exe` and `storage_a3.json` have timestamps from July 2025. The exe is byte-identical to the first copy that was received (same SHA-256).
+- HHD bridged ports may not enforce the baud rate, so 9600 8N1 is working but not proven to be required.
+
+**Calibration:** the CLI lists `set calibrationMode`, `set calibrationValue`, `set calibrationReset`, `get calibrationSlope` and `get calibrationIntercept`, but calibration is **out of scope** (02-Dec-2026), so the software does not use them.
+
+**Open (to confirm):** serial settings (9600 8N1 works on the virtual pair; the user will come back to it); polling is the only way to read values (confirmed: no pushed readings were seen). The thresholds question is **closed** (backend-only, 02-Dec-2026). Still to find out from the simulator owner, not blocking: whether the firmware has working threshold commands, and whether it sends `NOTIFY` lines. **Decision (02-Dec-2026):** the software's own alarm is the single source of truth. The simulator's Thresholds panel (20 to 30 C, 400 to 900 hPa) only shows the range of values the simulator produces; it is not a limit for the application, and the device's `get alarmStatus` flags are neither polled nor shown. The thresholds are always the ones the user enters.
+
+## Development environment (decided and checked 02-Dec-2026)
+| Item | Decision / state |
+|---|---|
+| .NET | .NET 10 (SDK 10.0.403, LTS). EF Core packages must be 10.x. The global `dotnet-ef` tool is 10.0.15 (replaced the 11.0.0 tool on 02-Dec). |
+| Angular | Angular 22 (CLI 22.2.6), Node.js 26.13.0, npm 11.20.0. If `ng` has trouble with Node 26, fall back to an LTS Node. |
+| Database | SQL Server 2025 Express, instance `.\SQLEXPRESS`, Windows authentication, database name **Monitor**. TCP/IP is disabled; shared memory is enough on one PC. |
+| Connection string | `Server=.\SQLEXPRESS;Database=Monitor;Integrated Security=True;TrustServerCertificate=True` (user secrets only, never in source control). |
+| SQL permission | The developer login has `dbcreator` (granted by the `admin` account, which owns the SQL sysadmin role). Create and drop of a test database was checked. |
+| Virtual COM port | HHD Virtual Serial Port Tools is installed (the com0com driver failed with Code 52 on Windows 11 and should be removed). The COM pair is created in the HHD application when it is needed (decided 02-Dec). Optional until Phase 5; `MockDevice` covers Phases 2 to 4. |
+| Other tools | Git 2.56, VS Code 1.143, winget. SSMS or the VS Code mssql extension is optional for browsing tables. NuGet and npm feeds are reachable. |
+| Deferred | Word (for the `.docx` documents), the Tismo templates and the Redmine project are not needed now (decided 02-Dec). |
+| Account note | The developer account is not a local administrator. Driver installs and SQL role changes need the `admin` account. |
+
+## Backend foundation (Phase 2, built 02-Dec-2026)
+- **Layout:** `backend/A1.Monitor.sln` with `src/A1.Monitor.Core` (no dependencies), `src/A1.Monitor.Infrastructure`, `src/A1.Monitor.Api`, `tests/A1.Monitor.Tests` (MSTest 4).
+- **Sensor ranges used for validation (provisional, decided by the software team, please confirm):** temperature -50 to 150 C (a working range for the PT1000; the requirements give none), pressure 300 to 1100 mbar (BMP280), rate 1 to 5 s. They are constants in `SensorLimits` (Core).
+- **Defaults implemented:** rate 1 s, temperature 15 / 50 C, pressure 300 / 1100 mbar, 4-20 mA range 300 / 1100, graph window 60 min, serial 9600 8N1.
+- **Settings file:** `%APPDATA%\A1Monitor\settings.json`, camelCase, enums as text, atomic write; a missing file is a normal first run, a corrupt or invalid file gives the defaults and a warning.
+- **Connection string:** user secrets key `ConnectionStrings:Monitor` (or the environment variable `ConnectionStrings__Monitor`). Set it with `dotnet user-secrets set "ConnectionStrings:Monitor" "<value>" --project backend/src/A1.Monitor.Api`.
+- **Commands:** build `dotnet build backend`; test `dotnet test backend`; new migration `dotnet ef migrations add <Name> --project backend/src/A1.Monitor.Infrastructure --startup-project backend/src/A1.Monitor.Api --output-dir Data/Migrations`; apply `dotnet ef database update` with the same projects. The backend also migrates at start-up. Run `dotnet run --project backend/src/A1.Monitor.Api` (set `ASPNETCORE_ENVIRONMENT=Development` to load user secrets).
+- **Device contract:** `ISerialDevice` moves whole lines without the terminator (the adapter adds and removes CR). `IDeviceProtocol` builds commands (always with an explicit unit) and parses ACK, RSP and NOTIFY lines; bad lines become `InvalidMessage` and never throw. `MockDevice` speaks the same CLI. Request and reply matching (design point D7) is Phase 3.
 
 ## Open questions
-1. SQL Server instance, authentication, database name. 2. .NET and Angular versions. 3. Defaults above. 4. Hysteresis near limits (proposed: none)? 5. Tismo templates and Redmine project. 6. GitLab URL. 7. Confirm the pressure range and 4-20 mA mapping with the firmware or simulator (the PDF's 400-900 hPa is only an example). 8. Pressure graph added because 1.g/1.h need it, though the PDF names only temperature on the Y axis.
+1. ~~SQL Server instance, authentication, database name~~ (decided 02-Dec: see "Development environment"). 2. ~~.NET and Angular versions~~ (decided 02-Dec: .NET 10, Angular 22). 3. Defaults above. 4. Hysteresis near limits (proposed: none)? 5. Tismo templates and Redmine project (deferred, not needed now). 6. ~~GitLab URL~~ (decided 02-Dec: the existing `origin` remote, `http://tismotrainees.tismotech.in/basiljoshua/trainingproj.git`). 7. Confirm the pressure range and 4-20 mA mapping with the firmware or simulator (the PDF's 400-900 hPa is only an example). 8. Pressure graph added because 1.g/1.h need it, though the PDF names only temperature on the Y axis.

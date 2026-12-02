@@ -1,0 +1,71 @@
+using A1.Monitor.Core.Models;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace A1.Monitor.Infrastructure.Data;
+
+//////////////////////////////////////////////////////////////////////////
+/// <summary>
+/// The Entity Framework Core model of the Monitor database (Samples and Alarms).
+/// </summary>
+/// <remarks>
+/// Times are stored in UTC and read back as UTC. Enums are stored as text so
+/// the tables are readable in a SQL client. Samples are indexed by time
+/// because every archive query filters on it. There is no table for
+/// calibration (out of scope). The connection string comes from user
+/// secrets or the environment and never from source control.
+/// </remarks>
+//////////////////////////////////////////////////////////////////////////
+public class MonitorDbContext : DbContext
+{
+    /// <summary>
+    /// Creates the context.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="options">The options that carry the provider and the connection string.</param>
+    /// <Exceptions>None.</Exceptions>
+    public MonitorDbContext(DbContextOptions<MonitorDbContext> options)
+        : base(options)
+    {
+    }
+
+    /// <summary>Every acquired sample.</summary>
+    public DbSet<Sample> Samples => Set<Sample>();
+
+    /// <summary>Every alarm event.</summary>
+    public DbSet<AlarmEvent> Alarms => Set<AlarmEvent>();
+
+    /// <summary>
+    /// Describes the tables, columns and indexes.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="modelBuilder">The EF Core model builder.</param>
+    /// <Exceptions>None.</Exceptions>
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        var utc = new ValueConverter<DateTime, DateTime>(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        var utcNullable = new ValueConverter<DateTime?, DateTime?>(
+            v => v,
+            v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+
+        modelBuilder.Entity<Sample>(entity =>
+        {
+            entity.ToTable("Samples");
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.TimestampUtc).HasColumnType("datetime2").HasConversion(utc);
+            entity.Property(s => s.Mode).HasConversion<string>().HasMaxLength(16);
+            entity.HasIndex(s => s.TimestampUtc).HasDatabaseName("IX_Samples_TimestampUtc");
+        });
+
+        modelBuilder.Entity<AlarmEvent>(entity =>
+        {
+            entity.ToTable("Alarms");
+            entity.HasKey(a => a.Id);
+            entity.Property(a => a.StartUtc).HasColumnType("datetime2").HasConversion(utc);
+            entity.Property(a => a.EndUtc).HasColumnType("datetime2").HasConversion(utcNullable);
+            entity.Property(a => a.Quantity).HasConversion<string>().HasMaxLength(16);
+            entity.Property(a => a.Type).HasConversion<string>().HasMaxLength(16);
+            entity.HasIndex(a => a.StartUtc).HasDatabaseName("IX_Alarms_StartUtc");
+        });
+    }
+}
