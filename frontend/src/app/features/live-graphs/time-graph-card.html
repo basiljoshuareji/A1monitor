@@ -1,0 +1,16 @@
+<section class="card graph-card" [attr.aria-label]="title">
+  <h2>{{ title }}</h2>
+  <div class="plot">
+    <app-monitor-chart
+      [title]="title"
+      [unit]="unit"
+      [points]="points()"
+      [low]="low()"
+      [high]="high()"
+      [from]="range().from"
+      [to]="range().to"
+      (viewChange)="viewChange.emit($event)"
+      (zoomRequest)="zoomRequest.emit($event)"
+    />
+  </div>
+</section>

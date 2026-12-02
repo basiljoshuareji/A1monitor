@@ -24,6 +24,6 @@ simulator/   simulator notes and scripts
 
 ## Status
 
-Phases 1 and 2 are pushed (tags `phase-1` and `phase-2`). Phase 3 (backend services and API) is built and checked with the mock device: 380 unit tests pass, live data, alarms and archive work against SQL Server. The Angular UI (Phase 4) is next. See [docs/phases.md](docs/phases.md).
+Phases 1 to 3 are pushed (tags `phase-1` to `phase-3`). Phase 4 (the Angular user interface) is built and checked against the mock device and the real simulator: 381 backend tests and 72 frontend tests pass. See [docs/phases.md](docs/phases.md).
 
-To try the backend: `dotnet run --project backend/src/A1.Monitor.Api` (Development environment, connection string in user secrets), then open `http://localhost:5034/dev/live.html`.
+To try it: start the backend with `dotnet run --project backend/src/A1.Monitor.Api` (Development environment, connection string in user secrets), then in `frontend/` run `npm install` and `npm start`, and open `http://localhost:4200`. Set the environment variable `Device__Type=SerialPort` before starting the backend to use the simulator instead of the built-in mock device. A plain test page without Angular is at `http://localhost:5034/dev/live.html`.

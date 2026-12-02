@@ -6,11 +6,30 @@ namespace A1.Monitor.Api.Contracts;
 
 //////////////////////////////////////////////////////////////////////////
 /// <summary>
-/// Answer of GET /api/settings: the settings and, when the file was missing or
-/// corrupt at start, a warning for the user (FR-CFG-06).
+/// Answer of GET /api/settings: the settings, the limits that the UI needs for its own
+/// first check, and, when the file was missing or corrupt at start, a warning for the
+/// user (FR-CFG-06).
+/// </summary>
+/// <remarks>
+/// The limits come from the backend so that the UI and the backend never disagree
+/// (NFR-REL-03): the UI checks first, the backend checks again.
+/// </remarks>
+//////////////////////////////////////////////////////////////////////////
+public sealed record SettingsResponse(AppSettings Settings, string? Warning, SettingsLimits Limits);
+
+//////////////////////////////////////////////////////////////////////////
+/// <summary>
+/// The measuring ranges and the allowed choices that the settings are checked against.
 /// </summary>
 //////////////////////////////////////////////////////////////////////////
-public sealed record SettingsResponse(AppSettings Settings, string? Warning);
+public sealed record SettingsLimits(
+    double TemperatureMin,
+    double TemperatureMax,
+    double PressureMin,
+    double PressureMax,
+    int RateMinSeconds,
+    int RateMaxSeconds,
+    IReadOnlyList<int> GraphWindowMinutes);
 
 //////////////////////////////////////////////////////////////////////////
 /// <summary>

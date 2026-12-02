@@ -1,4 +1,5 @@
 using A1.Monitor.Api.Contracts;
+using A1.Monitor.Core.Models;
 using A1.Monitor.Core.Settings;
 using A1.Monitor.Infrastructure.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -35,12 +36,23 @@ public sealed class SettingsController : ControllerBase
     }
 
     /// <summary>
-    /// Gives the current settings and the start-up warning, if any.
+    /// Gives the current settings, the limits they are checked against and the start-up warning, if any.
     /// </summary>
-    /// <returns>The settings and a warning (null when the settings file was fine).</returns>
+    /// <returns>The settings, the limits and a warning (null when the settings file was fine).</returns>
     /// <Exceptions>None.</Exceptions>
     [HttpGet]
-    public ActionResult<SettingsResponse> Get() => Ok(new SettingsResponse(_settings.Current, _settings.LoadWarning));
+    public ActionResult<SettingsResponse> Get()
+    {
+        var limits = new SettingsLimits(
+            SensorLimits.TemperatureMinC,
+            SensorLimits.TemperatureMaxC,
+            SensorLimits.PressureMinHpa,
+            SensorLimits.PressureMaxHpa,
+            SensorLimits.RateMinSeconds,
+            SensorLimits.RateMaxSeconds,
+            SettingsValidator.AllowedWindowMinutes);
+        return Ok(new SettingsResponse(_settings.Current, _settings.LoadWarning, limits));
+    }
 
     /// <summary>
     /// Sets the low and high limit of temperature and pressure.

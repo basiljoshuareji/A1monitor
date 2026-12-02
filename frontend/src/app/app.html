@@ -1,0 +1,57 @@
+<header class="topbar">
+  <h1 title="Temperature and pressure monitor, team A1">Pressure and Temperature Monitor</h1>
+  <app-connection-panel />
+</header>
+
+<main>
+  @if (link() !== 'online') {
+    <p class="banner link" role="status">
+      {{ link() === 'reconnecting' ? 'The live connection to the backend was lost and is being restored.' : 'Waiting for the backend. Please check that it is running.' }}
+      The values on the screen may be out of date.
+    </p>
+  }
+
+  @for (alarm of unacknowledged(); track alarm.id + '-' + alarm.startUtc) {
+    <div class="banner alarm" role="alert">
+      <app-buzzer-icon [active]="true" />
+      <span class="text">{{ describe(alarm) }}</span>
+      @if (alarm.id > 0) {
+        <button type="button" (click)="acknowledge(alarm.id)" title="Hide this banner. The alarm stays in the history.">Acknowledge</button>
+      }
+    </div>
+  }
+
+  @for (notice of notices(); track notice.id) {
+    <div class="banner notice" [class.info]="notice.level === 'Info'" role="status">
+      <span class="text">{{ notice.message }}</span>
+      <button type="button" (click)="dismiss(notice.id)" aria-label="Dismiss this message" title="Dismiss this message.">&times;</button>
+    </div>
+  }
+
+  <nav class="tabs" role="tablist" aria-label="Views">
+    @for (t of tabs; track t.id) {
+      <button type="button" role="tab" [attr.aria-selected]="tab() === t.id" [class.selected]="tab() === t.id" [title]="t.hint" (click)="tab.set(t.id)">
+        {{ t.label }}
+      </button>
+    }
+  </nav>
+
+  @switch (tab()) {
+    @case ('live') {
+      <div class="live" role="tabpanel">
+        <app-live-graphs class="graphs" />
+        <aside class="side">
+          <app-current-values />
+          <app-threshold-panel />
+          <app-alarm-panel />
+        </aside>
+      </div>
+    }
+    @case ('simulation') {
+      <div class="page" role="tabpanel"><app-simulation-panel /></div>
+    }
+    @case ('settings') {
+      <div class="page" role="tabpanel"><app-settings-view /></div>
+    }
+  }
+</main>

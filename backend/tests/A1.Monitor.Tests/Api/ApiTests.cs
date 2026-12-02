@@ -257,6 +257,24 @@ public class ApiTests
         Assert.AreEqual(60, settings.GetProperty("display").GetProperty("graphWindowMinutes").GetInt32());
     }
 
+    /// <summary>The settings answer carries the limits, so the UI never repeats them.</summary>
+    /// <returns>Nothing.</returns>
+    [TestMethod]
+    public async Task Settings_CarryTheLimitsForTheUi()
+    {
+        var limits = (await GetJson("/api/settings")).GetProperty("limits");
+
+        Assert.AreEqual(-50.0, limits.GetProperty("temperatureMin").GetDouble());
+        Assert.AreEqual(150.0, limits.GetProperty("temperatureMax").GetDouble());
+        Assert.AreEqual(300.0, limits.GetProperty("pressureMin").GetDouble());
+        Assert.AreEqual(1100.0, limits.GetProperty("pressureMax").GetDouble());
+        Assert.AreEqual(1, limits.GetProperty("rateMinSeconds").GetInt32());
+        Assert.AreEqual(5, limits.GetProperty("rateMaxSeconds").GetInt32());
+        CollectionAssert.AreEqual(
+            new[] { 60, 360, 720 },
+            limits.GetProperty("graphWindowMinutes").EnumerateArray().Select(w => w.GetInt32()).ToArray());
+    }
+
     /// <summary>Valid thresholds are saved, returned and written to the settings file (FR-THR-01 to FR-THR-04).</summary>
     /// <returns>Nothing.</returns>
     [TestMethod]

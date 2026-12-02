@@ -1,0 +1,136 @@
+/* The page fills the window: top bar, then main takes the rest, so the live graphs can use all the free height. */
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 1rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar h1 {
+  font-size: 1.15rem;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.75rem 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+main > * {
+  flex-shrink: 0;
+}
+
+/* The Simulation and Settings pages keep their natural height and scroll inside main. */
+.page {
+  flex: none;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.banner .text {
+  flex: 1;
+}
+
+.banner.alarm {
+  background: #fdecec;
+  border-color: var(--bad);
+  color: #7d151c;
+  font-weight: 600;
+}
+
+.banner.link,
+.banner.notice {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.banner.notice.info {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs button {
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 0.4rem 0.4rem 0 0;
+  background: transparent;
+  padding: 0.4rem 1rem;
+}
+
+.tabs button.selected {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--accent);
+  font-weight: 600;
+  margin-bottom: -1px;
+}
+
+/* The live tab takes all the height that is left; the graph column stretches, the side column scrolls if it must. */
+main > .live {
+  flex: 1 1 0;
+  min-height: 26rem;
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.graphs {
+  min-height: 0;
+}
+
+.side {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  min-height: 0;
+  overflow: auto;
+}
+
+@media (max-width: 62rem) {
+  main > .live {
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    min-height: 0;
+  }
+  .graphs {
+    height: 36rem;
+  }
+  .side {
+    overflow: visible;
+  }
+}

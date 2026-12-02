@@ -1,0 +1,94 @@
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { describeAlarm } from './core/alarm-text';
+import { LiveDataService } from './core/live-data.service';
+import { AlarmPanelComponent } from './features/alarm-panel/alarm-panel.component';
+import { ConnectionPanelComponent } from './features/connection-panel/connection-panel.component';
+import { CurrentValuesComponent } from './features/current-values/current-values.component';
+import { LiveGraphsComponent } from './features/live-graphs/live-graphs.component';
+import { SettingsViewComponent } from './features/settings-view/settings-view.component';
+import { SimulationPanelComponent } from './features/simulation-panel/simulation-panel.component';
+import { ThresholdPanelComponent } from './features/threshold-panel/threshold-panel.component';
+import { BuzzerIconComponent } from './shared/buzzer-icon.component';
+
+type Tab = 'live' | 'simulation' | 'settings';
+
+//////////////////////////////////////////////////////////////////////////
+/// <summary>
+/// The application shell: the top bar with the connection controls, the notices, the alarm
+/// banner and the tabs Live, Simulation and Settings (NFR-USE-03).
+/// </summary>
+/// <remarks>
+/// Layout: connection and mode at the top, the live graphs in the centre, current values, limits
+/// and alarms beside them. The alarm banner is shown on every tab while an alarm is active and
+/// not acknowledged. A banner tells the user when the live link to the backend is down. Notices
+/// (for example "the database is not available") can be dismissed. The shell starts the
+/// LiveDataService, which loads the saved settings, so the previous session comes back
+/// (NFR-USE-01). Green and red are used only for in range and out of range.
+/// </remarks>
+//////////////////////////////////////////////////////////////////////////
+@Component({
+  selector: 'app-root',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    ConnectionPanelComponent,
+    LiveGraphsComponent,
+    CurrentValuesComponent,
+    ThresholdPanelComponent,
+    AlarmPanelComponent,
+    SimulationPanelComponent,
+    SettingsViewComponent,
+    BuzzerIconComponent,
+  ],
+  templateUrl: './app.html',
+  styleUrl: './app.css',
+})
+export class App {
+  private readonly live = inject(LiveDataService);
+
+  protected readonly tab = signal<Tab>('live');
+  protected readonly tabs: { id: Tab; label: string; hint: string }[] = [
+    { id: 'live', label: 'Live', hint: 'Live graphs, current values, limits and alarms.' },
+    { id: 'simulation', label: 'Simulation', hint: 'Send manual temperature and pressure to the device in Simulation mode.' },
+    { id: 'settings', label: 'Settings', hint: 'Graph window, status and reset to defaults.' },
+  ];
+
+  protected readonly link = this.live.link;
+  protected readonly notices = this.live.notices;
+  protected readonly unacknowledged = this.live.unacknowledged;
+
+  /// <summary>
+  /// Creates the shell and starts the live data service.
+  /// </summary>
+  /// <returns>Nothing.</returns>
+  /// <Exceptions>None.</Exceptions>
+  constructor() {
+    this.live.start();
+  }
+
+  /// <summary>Describes an alarm with its cause for the banner.</summary>
+  /// <returns>The cause in plain words.</returns>
+  /// <param name="alarm">The alarm.</param>
+  /// <Exceptions>None.</Exceptions>
+  protected describe(alarm: Parameters<typeof describeAlarm>[0]): string {
+    return describeAlarm(alarm);
+  }
+
+  /// <summary>Acknowledges an alarm from the banner. A failure is shown as a notice.</summary>
+  /// <returns>A promise that finishes when the answer arrived.</returns>
+  /// <param name="id">The alarm's number.</param>
+  /// <Exceptions>None.</Exceptions>
+  protected async acknowledge(id: number): Promise<void> {
+    const result = await this.live.acknowledge(id);
+    if (!result.ok) {
+      this.live.addNotice('Warning', result.errors.join(' '));
+    }
+  }
+
+  /// <summary>Removes a notice.</summary>
+  /// <returns>Nothing.</returns>
+  /// <param name="id">The notice's number.</param>
+  /// <Exceptions>None.</Exceptions>
+  protected dismiss(id: number): void {
+    this.live.dismissNotice(id);
+  }
+}
