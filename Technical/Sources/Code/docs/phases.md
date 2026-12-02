@@ -7,10 +7,27 @@
 ## Ground rules
 
 1. **The day is a target, not a gate.** When a phase finishes early we start the next one at once. Time saved is kept for code review and for learning the code.
-2. **Every phase ends with a push to GitLab** (commit on the main branch and a tag, for example `phase-1`).
+2. **Every phase ends with a push to GitLab** (commit and a tag, for example `phase-1`). Since 02-Dec `main` on the new repository is protected: push to the branch `basil-restructure` (`git push origin main:basil-restructure`); the supervisor merges it into `main`.
 3. **Simulator.** The simulator and the CLI document arrived on 02-Dec. The serial protocol lives in a single adapter (`ISerialDevice` plus `IDeviceProtocol`). `MockDevice` is used first and speaks the same CLI, and `SerialPortDevice` is verified against the simulator in **Phase 5** (it needs the HHD virtual COM pair).
 4. Every C# file uses the class and function header templates from the PDF (Appendix 1). Serilog is the only logging framework.
 5. Unit tests (MSTest) are written together with the code from Phase 2 onward, and completed in Phase 7.
+
+## Status and next steps (end of Wed 02-Dec-2026)
+
+**Ahead of plan:** Phases 1 to 5 are done, committed and tagged (`phase-1` to `phase-5`); the plan had Phase 5 on 04 to 05-Dec.
+
+**Done on 02-Dec, after Phase 5:**
+- The repository moved to `project_basil.git` and now has the company folder layout; the code is in `Technical/Sources/Code` (details: specs.md, "Development environment").
+- Pushed to the branch `basil-restructure` (last commit `44b1636`), tags on the remote. The merge request into `main` is with the supervisor (pending).
+- Checked again from the new location: backend 384 tests and frontend 72 tests pass; the app ran against the simulator on the real serial port (COM15), live values arrived and were stored. One problem found and fixed (rxjs files in `node_modules` rewritten, fix `npm ci`; specs.md, "Known problem").
+
+**Next (Thu 03-Dec): Phase 6** - Archive tab (date and time range, graph, green and red colouring), polish and hardening (see Phase 6 below).
+
+**Open items:**
+- The user confirms the serial settings (9600 8N1 is assumed) and a pulled USB cable is still untested.
+- The simulator files are untracked on purpose; adding them to `.gitignore` is optional (offered, not decided).
+- The duplicate design and requirements documents in `Technical/Design` and `Technical/Requirements` are removed by the user later.
+- CLAUDE.md and README.md live in `Technical/Sources/Code`; start every session there.
 
 ## Phase overview
 
