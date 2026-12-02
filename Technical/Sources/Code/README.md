@@ -15,7 +15,7 @@ Firmware is represented by a simulator.
 
 ## Layout
 
-This folder is `Technical/Sources` of the company folder structure.
+This folder is `Technical/Sources/Code` of the company folder structure.
 
 ```
 docs/        documents
