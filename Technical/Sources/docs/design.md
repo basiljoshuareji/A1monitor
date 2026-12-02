@@ -22,6 +22,7 @@ Decisions:
 - **Database outage:** live view and alarms continue; samples during the outage are not saved (accepted).
 
 ## 3. Repository layout (monorepo)
+The repository root follows the company folder structure (`Client Provided`, `Project Management`, `Quality Assurance`, `Technical`). The code lives in `Technical/Sources`:
 ```
 docs/        specs.md, phases.md, design.md, requirements-full.md, later: interface, release note
 backend/     A1.Monitor.sln; src/A1.Monitor.Core, .Infrastructure, .Api; tests/A1.Monitor.Tests (MSTest)

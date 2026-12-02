@@ -410,7 +410,7 @@ The project is accepted at the review when, using the simulator or the mock devi
 | Q5 | MS SQL Server instance name, authentication and database name. **Resolved (02-Dec-2026):** SQL Server 2025 Express, instance `.\SQLEXPRESS`, Windows authentication, database `Monitor`. | Closed |
 | Q6 | Angular and .NET versions to use. **Resolved (02-Dec-2026):** .NET 10 (LTS) and Angular 22. | Closed |
 | Q7 | Tismo document templates and the Redmine project/issue to log time against. **Deferred (02-Dec-2026):** not needed now. | Phase 7 |
-| Q8 | GitLab repository URL and branch strategy. **Resolved (02-Dec-2026):** the existing `origin` remote (`http://tismotrainees.tismotech.in/basiljoshua/trainingproj.git`); commits go on `main` with a tag per phase. | Closed |
+| Q8 | GitLab repository URL and branch strategy. **Resolved (02-Dec-2026):** first the existing `origin` remote (`.../basiljoshua/trainingproj.git`), since 02-Dec-2026 the new repository `http://tismotrainees.tismotech.in/software_headstart_2026/project_basil.git` (now `origin`); commits go on `main` with a tag per phase. The code lives in `Technical/Sources` of the company folder structure. | Closed |
 | Q9 | Should the alarm use hysteresis (a small margin) to avoid flicker near a limit? The PDF does not say. Proposed: no hysteresis in the first version. | Phase 3 |
 | Q10 | Archive colouring uses thresholds at the time of storing or the current ones. **Resolved:** the user chooses (FR-DAT-03, FR-DAT-04). | Closed |
 | Q11 | The PDF says the graph Y axis is "Temperature", but items 1.g and 1.h need pressure too. This spec adds a pressure graph. | Resolved here, confirm |

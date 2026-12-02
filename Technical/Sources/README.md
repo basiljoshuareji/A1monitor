@@ -15,6 +15,8 @@ Firmware is represented by a simulator.
 
 ## Layout
 
+This folder is `Technical/Sources` of the company folder structure.
+
 ```
 docs/        documents
 backend/     ASP.NET Core solution (Core, Infrastructure, Api, Tests)
@@ -24,6 +26,6 @@ simulator/   simulator notes and scripts
 
 ## Status
 
-Phases 1 to 4 are pushed (tags `phase-1` to `phase-4`). Phase 5 (verification against the real simulator) is done and waits for the commit: 384 backend tests and 72 frontend tests pass. See [docs/phases.md](docs/phases.md).
+Phases 1 to 5 are committed and tagged (`phase-1` to `phase-5`). Phase 5 (verification against the real simulator) is done: 384 backend tests and 72 frontend tests pass. See [docs/phases.md](docs/phases.md).
 
 To try it: start the backend with `dotnet run --project backend/src/A1.Monitor.Api` (Development environment, connection string in user secrets), then in `frontend/` run `npm install` and `npm start`, and open `http://localhost:4200`. The backend uses the real serial port by default (start the simulator on COM14 and connect the app to COM15); set the environment variable `Device__Type=Mock` before starting it to use the built-in mock device with made-up data instead. A plain test page without Angular is at `http://localhost:5034/dev/live.html`.
