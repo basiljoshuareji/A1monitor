@@ -209,6 +209,24 @@ public class SettingsServiceTests
         Assert.AreEqual(1, _changes.Last().AcquisitionRateSeconds);
     }
 
+    /// <summary>Reset keeps the stored mode, because it sends nothing to the device (FR-CFG-03).</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public void Reset_KeepsTheStoredMode()
+    {
+        _service.RememberMode(DeviceMode.Simulation);
+        _service.UpdateRate(4);
+
+        var result = _service.Reset();
+
+        Assert.AreEqual(1, result.AcquisitionRateSeconds);
+        foreach (var settings in new[] { result, _service.Current, _store.Saved!, _changes.Last() })
+        {
+            Assert.AreEqual(DeviceMode.Simulation, settings.Mode);
+        }
+    }
+
     /// <summary>Reset keeps the port settings and restores everything else (FR-CFG-03).</summary>
     /// <returns>Nothing.</returns>
     /// <Exceptions>None.</Exceptions>

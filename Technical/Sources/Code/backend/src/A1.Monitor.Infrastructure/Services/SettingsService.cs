@@ -175,8 +175,8 @@ public sealed class SettingsService
     }
 
     /// <summary>
-    /// Restores the built-in defaults for the limits, the reading rate, the graph window and the
-    /// stored mode, keeps the port settings, and writes the result to the file (FR-CFG-03).
+    /// Restores the built-in defaults for the limits, the reading rate and the graph windows, keeps the
+    /// port settings and the stored mode, and writes the result to the file (FR-CFG-03).
     /// </summary>
     /// <returns>A copy of the new settings.</returns>
     /// <Exceptions>
@@ -184,7 +184,10 @@ public sealed class SettingsService
     /// </Exceptions>
     /// <remarks>
     /// The port settings are the user's choice of hardware, not a preference, so a reset leaves
-    /// them as they are. The save and the swap happen under the same lock as every other change.
+    /// them as they are. The stored mode records the mode that the device reported last, and a
+    /// reset sends nothing to the device, so it is kept too; otherwise the file could say Runtime
+    /// while the device is still in Simulation. The save and the swap happen under the same lock
+    /// as every other change.
     /// </remarks>
     public AppSettings Reset()
     {
@@ -192,13 +195,15 @@ public sealed class SettingsService
         lock (_lock)
         {
             var defaults = AppSettings.Default();
-            defaults.Connection = _current.Clone().Connection;
+            var kept = _current.Clone();
+            defaults.Connection = kept.Connection;
+            defaults.Mode = kept.Mode;
             _store.Save(defaults);
             _current = defaults;
             snapshot = _current.Clone();
         }
 
-        _logger.Information("Settings were reset to the defaults; the port settings were kept.");
+        _logger.Information("Settings were reset to the defaults; the port settings and the stored mode were kept.");
         Changed?.Invoke(snapshot);
         return snapshot;
     }

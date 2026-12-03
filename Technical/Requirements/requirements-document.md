@@ -179,7 +179,7 @@ Calibration stays a firmware matter. The software sends no calibration commands,
 |---|---|---|---|---|
 | FR-CFG-01 | The software has built-in default values for all settings. | Must | 1.n | A fresh install shows defaults. |
 | FR-CFG-02 | The mode is written to the device and read back from the device. The other settings (thresholds, acquisition rate) are kept by the backend, because the device has no commands for them. | Must | 1.n, FW | After a mode change the screen shows the mode that the device reports (`get mode`); after a connect it is Runtime. |
-| FR-CFG-03 | The user can reset all settings to defaults with a confirmation step. | Must | 1.n | Reset restores the defaults on screen and in settings.json for the limits, the reading rate and the two graph windows; the port settings are kept. |
+| FR-CFG-03 | The user can reset all settings to defaults with a confirmation step. | Must | 1.n | Reset restores the defaults on screen and in settings.json for the limits, the reading rate and the two graph windows; the port settings and the stored mode are kept (the reset sends nothing to the device, so the stored mode must keep matching it). |
 | FR-CFG-04 | Settings are saved to a file in **JSON** format. | Must | 1.p | The JSON file is created and is human readable. |
 | FR-CFG-05 | On start-up the software loads the saved settings automatically (remembers the previous session). | Must | 2.b | Restart shows the same settings. |
 | FR-CFG-06 | If the settings file is missing or corrupt, the software starts with defaults, logs a warning and tells the user. | Must | 2.b | Deleting or corrupting the file does not crash the app. |
