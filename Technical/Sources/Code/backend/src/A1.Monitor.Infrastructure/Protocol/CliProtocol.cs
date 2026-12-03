@@ -208,6 +208,15 @@ public sealed class CliProtocol : IDeviceProtocol
         return true;
     }
 
+    /// <summary>
+    /// Reads an ACK line, which must hold exactly one status code.
+    /// </summary>
+    /// <returns>An AckMessage with the code; an InvalidMessage when the line has no code, more than one word after ACK, or a code that is not a plain number.</returns>
+    /// <param name="raw">The whole line as received.</param>
+    /// <param name="tokens">The words of the line; the first is ACK.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
     private static DeviceMessage ParseAck(string raw, string[] tokens)
     {
         if (tokens.Length == 2
@@ -219,6 +228,15 @@ public sealed class CliProtocol : IDeviceProtocol
         return new InvalidMessage(raw, "The ACK line needs exactly one status code.");
     }
 
+    /// <summary>
+    /// Reads a NOTIFY line, which must hold a subject (PRS, TMP or SYS_ERROR) and a flag of 0 or 1.
+    /// </summary>
+    /// <returns>A NotificationMessage; an InvalidMessage when the word count, the flag or the subject is wrong.</returns>
+    /// <param name="raw">The whole line as received.</param>
+    /// <param name="tokens">The words of the line; the first is NOTIFY.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
     private static DeviceMessage ParseNotification(string raw, string[] tokens)
     {
         if (tokens.Length != 3 || !TryReadFlag(tokens[2], out var flag))
@@ -244,6 +262,20 @@ public sealed class CliProtocol : IDeviceProtocol
         return new InvalidMessage(raw, "The NOTIFY subject is not PRS, TMP or SYS_ERROR.");
     }
 
+    /// <summary>
+    /// Reads the two fields "value unit" of a temperature or pressure reply.
+    /// </summary>
+    /// <returns>True when the reply has exactly two fields and the first is a finite number.</returns>
+    /// <param name="response">The RSP reply to read.</param>
+    /// <param name="value">Receives the number; 0 when the reply is not valid.</param>
+    /// <param name="unit">Receives the unit word as sent; empty when the reply is not valid.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The unit is not checked here; the caller decides which units it accepts.
+    /// The number is read with the invariant culture.
+    /// </remarks>
     private static bool TryReadValueAndUnit(ResponseMessage response, out double value, out string unit)
     {
         value = 0;
@@ -263,6 +295,15 @@ public sealed class CliProtocol : IDeviceProtocol
         return true;
     }
 
+    /// <summary>
+    /// Reads an alarm flag, which the device writes as 0 or 1.
+    /// </summary>
+    /// <returns>True when the text is exactly 0 or 1.</returns>
+    /// <param name="text">The text to read.</param>
+    /// <param name="flag">Receives true for 1 and false for 0; false when the text is not valid.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
     private static bool TryReadFlag(string text, out bool flag)
     {
         flag = false;
@@ -280,6 +321,17 @@ public sealed class CliProtocol : IDeviceProtocol
         return false;
     }
 
+    /// <summary>
+    /// Writes a number for a command line.
+    /// </summary>
+    /// <returns>The number with at most six decimals, a decimal point and no thousands separator.</returns>
+    /// <param name="value">The number to write.</param>
+    /// <Exceptions>
+    /// ArgumentOutOfRangeException when the value is NaN or infinite.
+    /// </Exceptions>
+    /// <remarks>
+    /// The invariant culture is used, so the Windows regional setting cannot change the text.
+    /// </remarks>
     private static string Number(double value)
     {
         if (!double.IsFinite(value))

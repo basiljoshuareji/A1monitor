@@ -26,9 +26,6 @@ public class Sample
     /// <summary>Pressure in mbar (the same value as hPa).</summary>
     public double Pressure { get; set; }
 
-    /// <summary>The 4-20 mA value computed from the pressure.</summary>
-    public double CurrentMa { get; set; }
-
     /// <summary>The device mode when the sample was taken.</summary>
     public DeviceMode Mode { get; set; }
 

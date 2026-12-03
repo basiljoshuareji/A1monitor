@@ -7,16 +7,18 @@ const baudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
 
 //////////////////////////////////////////////////////////////////////////
 /// <summary>
-/// The top bar's connection controls: the Port Settings panel, Connect or Disconnect, the
-/// connection status and the mode switch (FR-CONN-01, FR-CONN-03 to FR-CONN-06, FR-MODE-01 to FR-MODE-03).
+/// The top bar's connection controls: the Port Settings panel, Connect or Disconnect, the mode
+/// switch and the connection status (FR-CONN-01, FR-CONN-03 to FR-CONN-06, FR-MODE-01 to FR-MODE-03).
 /// </summary>
 /// <remarks>
 /// All five serial parameters can be set (port, baud rate, data bits, parity, stop bits) and are
 /// used on connect; they start with the values saved from the last session. They change rarely, so
 /// they are in the Port Settings panel, which is closed on load; the choices are kept while it is
-/// closed. While connected the Port Settings button is disabled (and an open panel closes), until
-/// the user disconnects. Connect, the status and the mode buttons are always visible. The status is always
-/// visible, and the device's real mode is what the mode switch shows (the device wins). The status
+/// closed. The mode switch and the status chip are together at the right end of the bar, the mode
+/// switch just before the status. While connected the Port Settings button stays but is disabled (and an open panel
+/// closes), until the user disconnects; its tooltip then points to the Settings tab, where the saved values can be read.
+/// Connect, the status and the mode buttons are always visible. The mode switch shows the mode
+/// that the device reports; after every connect that is Runtime. The status
 /// colours are blue, grey and amber on purpose: green and red are reserved for in range and out of
 /// range. Every control has a tooltip, and a disabled control says why. Failures are shown as
 /// notices in plain words.
@@ -27,8 +29,9 @@ const baudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="bar" role="group" aria-label="Connection">
+      <div class="left">
       <div class="settings">
-        <span [title]="connected() ? 'Disconnect to change port settings' : 'Port, baud rate and the other serial port settings.'">
+        <span [title]="portSettingsHint()">
           <button type="button" class="toggle" (click)="open.set(!open())" [disabled]="connected()" [attr.aria-expanded]="open()" aria-controls="port-settings-panel">
             Port Settings
           </button>
@@ -90,10 +93,7 @@ const baudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
           <button type="button" class="primary" (click)="connect()" [disabled]="!canConnect()">Connect</button>
         </span>
       }
-
-      <span class="status" [class]="'status ' + statusClass()" role="status" [title]="statusTitle()">
-        <span class="dot" aria-hidden="true"></span>{{ statusText() }}
-      </span>
+      </div>
 
       <div class="mode" role="group" aria-label="Device mode">
         <span class="muted">Mode</span>
@@ -102,6 +102,7 @@ const baudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
             <button
               type="button"
               [class.primary]="deviceMode() === m"
+              [class.active]="connected() && deviceMode() === m"
               [attr.aria-pressed]="deviceMode() === m"
               [disabled]="!connected() || busy() || deviceMode() === m"
               (click)="setMode(m)"
@@ -111,18 +112,35 @@ const baudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
           </span>
         }
       </div>
+
+      <span class="status" [class]="'status ' + statusClass()" role="status" [title]="statusTitle()">
+        <span class="dot" aria-hidden="true"></span>{{ statusText() }}
+      </span>
     </div>
     @if (message(); as m) {
       <p class="field-error">{{ m }}</p>
     }
   `,
   styles: `
+    :host {
+      display: block;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
     .bar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 0.6rem 0.9rem;
+      width: 100%;
     }
+    .left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem 0.9rem;
+    }
+
     label {
       display: inline-flex;
       align-items: center;
@@ -194,9 +212,15 @@ const baudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
       background: var(--warn);
     }
     .mode {
+      margin-left: auto;
       display: inline-flex;
       align-items: center;
       gap: 0.35rem;
+    }
+    /* The mode that is on is a disabled button (it cannot be chosen again), but it keeps the full blue like the Show button. */
+    .mode button.active:disabled {
+      opacity: 1;
+      cursor: default;
     }
   `,
 })
@@ -230,6 +254,10 @@ export class ConnectionPanelComponent {
   });
 
   protected readonly canConnect = computed(() => !this.busy() && this.status().state !== 'Connecting' && this.port() !== '');
+
+  protected readonly portSettingsHint = computed(() =>
+    this.connected() ? 'Go to settings to see the port settings' : 'Port, baud rate and the other serial port settings.',
+  );
 
   protected readonly connectHint = computed(() => {
     if (this.port() === '') {
@@ -341,7 +369,7 @@ export class ConnectionPanelComponent {
     if (this.deviceMode() === mode) {
       return `The device is in ${mode} mode now.`;
     }
-    return mode === 'Simulation' ? 'Make the device use the values that you send instead of its sensors.' : 'Make the device read its real sensors.';
+    return mode === 'Simulation' ? 'Make the device use the values that you set instead of its sensors.' : 'Make the device read its real sensors.';
   }
 
   /// <summary>Connects with the chosen port settings. A failure is shown as a notice.</summary>

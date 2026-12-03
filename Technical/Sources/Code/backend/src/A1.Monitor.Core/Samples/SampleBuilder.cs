@@ -1,4 +1,3 @@
-using A1.Monitor.Core.Conversion;
 using A1.Monitor.Core.Models;
 using A1.Monitor.Core.Settings;
 
@@ -11,8 +10,7 @@ namespace A1.Monitor.Core.Samples;
 /// <remarks>
 /// The in-range flags are decided here, in the backend, from the user's
 /// thresholds, and the four limits are stored on the sample so the archive
-/// can colour it against the limits of its own time. The 4-20 mA value is
-/// computed here because the CLI has no command for it.
+/// can colour it against the limits of its own time.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
 public static class SampleBuilder
@@ -25,10 +23,10 @@ public static class SampleBuilder
     /// <param name="temperature">The temperature in degrees Celsius.</param>
     /// <param name="pressure">The pressure in mbar.</param>
     /// <param name="mode">The device mode at that moment.</param>
-    /// <param name="settings">The settings that hold the thresholds and the 4-20 mA range.</param>
+    /// <param name="settings">The settings that hold the thresholds.</param>
     /// <Exceptions>
     /// ArgumentNullException when settings is null. ArgumentException when a reading is not a
-    /// real number or the 4-20 mA range is invalid.
+    /// real number.
     /// </Exceptions>
     public static Sample Build(DateTime timestampUtc, double temperature, double pressure, DeviceMode mode, AppSettings settings)
     {
@@ -36,6 +34,10 @@ public static class SampleBuilder
 
         var temperatureRange = settings.TemperatureRange();
         var pressureRange = settings.PressureRange();
+        if (!double.IsFinite(pressure))
+        {
+            throw new ArgumentException("The pressure must be a real number.", nameof(pressure));
+        }
         if (!double.IsFinite(temperature))
         {
             throw new ArgumentException("The temperature must be a real number.", nameof(temperature));
@@ -46,7 +48,6 @@ public static class SampleBuilder
             TimestampUtc = timestampUtc,
             Temperature = temperature,
             Pressure = pressure,
-            CurrentMa = CurrentLoopConverter.ToMilliamps(pressure, settings.CurrentLoop.LowHpa, settings.CurrentLoop.HighHpa),
             Mode = mode,
             TemperatureInRange = temperatureRange.IsInRange(temperature),
             PressureInRange = pressureRange.IsInRange(pressure),

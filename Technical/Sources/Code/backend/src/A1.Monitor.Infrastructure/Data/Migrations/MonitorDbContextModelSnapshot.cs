@@ -71,9 +71,6 @@ namespace A1.Monitor.Infrastructure.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
-                    b.Property<double>("CurrentMa")
-                        .HasColumnType("float");
-
                     b.Property<string>("Mode")
                         .IsRequired()
                         .HasMaxLength(16)

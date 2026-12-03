@@ -36,9 +36,24 @@ public sealed partial class SystemPortLister : IPortLister
             .ToList();
     }
 
+    /// <summary>
+    /// The pattern for the digits at the end of a port name. The compiler generates the code.
+    /// </summary>
+    /// <returns>The compiled regular expression.</returns>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
     [GeneratedRegex(@"(\d+)$")]
     private static partial Regex TrailingNumber();
 
+    /// <summary>
+    /// Reads the number at the end of a port name, for sorting.
+    /// </summary>
+    /// <returns>The number, for example 10 for COM10; the largest int when the name has no number.</returns>
+    /// <param name="name">The port name.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
     private static int NumberOf(string name)
     {
         var match = TrailingNumber().Match(name);

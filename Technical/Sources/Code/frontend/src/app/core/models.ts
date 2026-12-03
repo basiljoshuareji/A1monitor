@@ -32,7 +32,6 @@ export interface Sample {
   timestampUtc: string;
   temperature: number;
   pressure: number;
-  currentMa: number;
   mode: DeviceMode;
   temperatureInRange: boolean;
   pressureInRange: boolean;
@@ -77,8 +76,7 @@ export interface AppSettings {
   acquisitionRateSeconds: number;
   temperature: ThresholdSettings;
   pressure: ThresholdSettings;
-  currentLoop: { lowHpa: number; highHpa: number };
-  display: { graphWindowMinutes: number };
+  display: { temperatureWindowMinutes: number; pressureWindowMinutes: number };
 }
 
 /** The measuring ranges and allowed choices that settings are checked against (from the backend). */

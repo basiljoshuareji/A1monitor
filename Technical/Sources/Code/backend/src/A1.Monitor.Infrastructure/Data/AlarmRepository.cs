@@ -63,6 +63,26 @@ public sealed class AlarmRepository : IAlarmRepository
     }
 
     /// <inheritdoc />
+    public async Task<int> CloseOpenAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(cancellationToken);
+        var open = await db.Alarms.Where(a => a.EndUtc == null).ToListAsync(cancellationToken);
+        if (open.Count == 0)
+        {
+            return 0;
+        }
+
+        var lastSample = await db.Samples.MaxAsync(s => (DateTime?)s.TimestampUtc, cancellationToken);
+        foreach (var alarm in open)
+        {
+            alarm.EndUtc = lastSample is not null && lastSample > alarm.StartUtc ? lastSample : alarm.StartUtc;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return open.Count;
+    }
+
+    /// <inheritdoc />
     public async Task<bool> AcknowledgeAsync(long id, CancellationToken cancellationToken = default)
     {
         await using var db = await _factory.CreateDbContextAsync(cancellationToken);

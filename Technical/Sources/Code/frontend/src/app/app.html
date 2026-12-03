@@ -1,6 +1,19 @@
 <header class="topbar">
   <h1 title="Temperature and pressure monitor, team A1">Pressure and Temperature Monitor</h1>
   <app-connection-panel />
+
+  <!-- Alarms pop up over the page, right under the top bar at the right end, so the page never moves when an alarm starts or ends. -->
+  <div class="alarm-popups">
+    @for (alarm of unacknowledged(); track alarm.id + '-' + alarm.startUtc) {
+      <div class="alarm-popup" role="alert">
+        <app-buzzer-icon [active]="true" />
+        <span class="text">{{ describe(alarm) }}</span>
+        @if (alarm.id > 0) {
+          <button type="button" (click)="acknowledge(alarm.id)" title="Hide this pop-up. The alarm stays in the history.">OK</button>
+        }
+      </div>
+    }
+  </div>
 </header>
 
 <main>
@@ -9,16 +22,6 @@
       {{ link() === 'reconnecting' ? 'The live connection to the backend was lost and is being restored.' : 'Waiting for the backend. Please check that it is running.' }}
       The values on the screen may be out of date.
     </p>
-  }
-
-  @for (alarm of unacknowledged(); track alarm.id + '-' + alarm.startUtc) {
-    <div class="banner alarm" role="alert">
-      <app-buzzer-icon [active]="true" />
-      <span class="text">{{ describe(alarm) }}</span>
-      @if (alarm.id > 0) {
-        <button type="button" (click)="acknowledge(alarm.id)" title="Hide this banner. The alarm stays in the history.">Acknowledge</button>
-      }
-    </div>
   }
 
   @for (notice of notices(); track notice.id) {
@@ -41,14 +44,17 @@
       <div class="live" role="tabpanel">
         <app-live-graphs class="graphs" />
         <aside class="side">
+          @if (simulating()) {
+            <app-simulation-panel />
+          }
           <app-current-values />
           <app-threshold-panel />
           <app-alarm-panel />
         </aside>
       </div>
     }
-    @case ('simulation') {
-      <div class="page" role="tabpanel"><app-simulation-panel /></div>
+    @case ('archive') {
+      <div class="archive" role="tabpanel"><app-archive /></div>
     }
     @case ('settings') {
       <div class="page" role="tabpanel"><app-settings-view /></div>

@@ -28,6 +28,7 @@ public class MockDeviceTests
 
     /// <summary>Creates a connected mock device on a manual clock.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestInitialize]
     public async Task Setup()
     {
@@ -40,12 +41,19 @@ public class MockDeviceTests
 
     /// <summary>Releases the device.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestCleanup]
     public void Cleanup()
     {
         _device.Dispose();
     }
 
+    /// <summary>
+    /// Sends one command to the mock device and takes the reply line.
+    /// </summary>
+    /// <returns>The one reply line.</returns>
+    /// <param name="command">The command line to send.</param>
+    /// <Exceptions>AssertFailedException when the device does not answer with exactly one line.</Exceptions>
     private async Task<string> Send(string command)
     {
         _lines.Clear();
@@ -56,6 +64,7 @@ public class MockDeviceTests
 
     /// <summary>The device starts disconnected, connects, and refuses a second connect.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Connect_And_Disconnect()
     {
@@ -73,6 +82,7 @@ public class MockDeviceTests
 
     /// <summary>Sending while disconnected is an error.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Send_WhenNotConnected_Throws()
     {
@@ -83,6 +93,7 @@ public class MockDeviceTests
 
     /// <summary>The device starts in Runtime mode, and Simulation mode can be set and read back.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Mode_CanBeSetAndReadBack()
     {
@@ -95,6 +106,7 @@ public class MockDeviceTests
 
     /// <summary>In Runtime mode the values follow smooth waves over time.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Runtime_ValuesFollowTheWaves()
     {
@@ -110,6 +122,7 @@ public class MockDeviceTests
 
     /// <summary>Manual values are refused in Runtime mode with status 3.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task SetValue_InRuntimeMode_GivesStatus3()
     {
@@ -119,6 +132,7 @@ public class MockDeviceTests
 
     /// <summary>In Simulation mode the values set by the software are the values read back (FR-SIM-01).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task SetValue_InSimulationMode_IsReadBack()
     {
@@ -132,6 +146,8 @@ public class MockDeviceTests
 
     /// <summary>Bad arguments give status 1 and change nothing.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="command">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("set temperature abc")]
     [DataRow("set temperature")]
@@ -155,6 +171,8 @@ public class MockDeviceTests
 
     /// <summary>Unknown commands, the threshold commands and the calibration commands give status 2.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="command">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("set nonsense 1")]
     [DataRow("set temperatureThreshold 30")]
@@ -173,6 +191,8 @@ public class MockDeviceTests
 
     /// <summary>An unknown or incomplete get command gives "RSP ERROR", as the simulator does.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="command">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("get nonsense")]
     [DataRow("get")]
@@ -185,6 +205,7 @@ public class MockDeviceTests
 
     /// <summary>Commands are case-sensitive, like the CLI document.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Commands_AreCaseSensitive()
     {
@@ -194,6 +215,7 @@ public class MockDeviceTests
 
     /// <summary>The temperature unit can be changed, and a unit in the command wins.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task TemperatureUnit_CanBeChanged()
     {
@@ -209,6 +231,7 @@ public class MockDeviceTests
     /// naming mbar in a get command shows MBAR, and "set pressureUnit mbar" reads back as hPa.
     /// </summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task PressureUnit_CanBeChanged()
     {
@@ -223,6 +246,7 @@ public class MockDeviceTests
 
     /// <summary>A value that is sent in Fahrenheit is stored in Celsius.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ValueInFahrenheit_IsConverted()
     {
@@ -237,6 +261,7 @@ public class MockDeviceTests
     /// not a limit. The software must never rely on it.
     /// </summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task GetThreshold_ReturnsTheCurrentValue_LikeTheSimulator()
     {
@@ -246,6 +271,7 @@ public class MockDeviceTests
 
     /// <summary>The device alarm flags follow the fixed window 20 to 30 C and 400 to 900 hPa, low and high.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task TemperatureAlarmFlag_FollowsTheFixedWindow()
     {
@@ -260,6 +286,7 @@ public class MockDeviceTests
 
     /// <summary>The pressure flag works the same way.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task PressureAlarmFlag_FollowsTheFixedWindow()
     {
@@ -274,6 +301,7 @@ public class MockDeviceTests
 
     /// <summary>The mock sends no NOTIFY lines, like the simulator: a value out of range gets only its ACK.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task OutOfRangeValue_SendsNoNotification()
     {
@@ -285,6 +313,7 @@ public class MockDeviceTests
 
     /// <summary>The buzzer command is accepted in either case.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Buzzer_IsAccepted()
     {
@@ -294,6 +323,7 @@ public class MockDeviceTests
 
     /// <summary>A lost connection is reported, and the device is no longer connected.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void ConnectionLoss_IsReported()
     {
@@ -311,6 +341,7 @@ public class MockDeviceTests
     /// replies are understood by CliProtocol. This is the Phase 2 check that the mock produces samples.
     /// </summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Protocol_And_Mock_WorkTogether()
     {

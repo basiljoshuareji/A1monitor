@@ -60,6 +60,17 @@ public sealed class SignalRLiveNotifier : ILiveNotifier
     /// <inheritdoc />
     public Task ErrorAsync(NoticeLevel level, string message) => SendAsync("error", new { level, message });
 
+    /// <summary>
+    /// Sends one event with its payload to every connected browser.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="method">The name of the event that the browser listens for.</param>
+    /// <param name="payload">The data sent with the event.</param>
+    /// <Exceptions>None.</Exceptions>
+    /// <remarks>
+    /// A failure to send is logged as a warning and swallowed, so the caller
+    /// is never stopped by a browser that went away.
+    /// </remarks>
     private async Task SendAsync(string method, object payload)
     {
         try

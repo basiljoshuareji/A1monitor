@@ -1,5 +1,20 @@
 <section class="card graph-card" [attr.aria-label]="title">
-  <h2>{{ title }}</h2>
+  <div class="head">
+    <h2>{{ title }}</h2>
+    <div class="zoom" role="group" [attr.aria-label]="title + ' zoom'">
+      <label class="window" title="How much time this graph shows. The choice is remembered for the next start.">
+        Show the last
+        <select [value]="windowMinutes()" (change)="changeWindow($event)">
+          @for (option of windowOptions(); track option) {
+            <option [value]="option" [selected]="option === windowMinutes()">{{ windowLabel(option) }}</option>
+          }
+        </select>
+      </label>
+      <button type="button" (click)="zoomIn()" title="Zoom in: show half of the time range with finer detail. You can also use the mouse wheel or drag the graph." aria-label="Zoom in">+</button>
+      <button type="button" (click)="zoomOut()" [disabled]="!zoomed()" [title]="zoomed() ? 'Zoom out: show twice the time range.' : 'This graph already shows the whole window.'" aria-label="Zoom out">&minus;</button>
+      <button type="button" (click)="backToLive()" [disabled]="!zoomed()" [title]="zoomed() ? 'Go back to the live window that follows the clock.' : 'This graph is already live.'">Back to live</button>
+    </div>
+  </div>
   <div class="plot">
     <app-monitor-chart
       [title]="title"
@@ -9,8 +24,8 @@
       [high]="high()"
       [from]="range().from"
       [to]="range().to"
-      (viewChange)="viewChange.emit($event)"
-      (zoomRequest)="zoomRequest.emit($event)"
+      (viewChange)="onView($event)"
+      (zoomRequest)="onZoomRequest($event)"
     />
   </div>
 </section>

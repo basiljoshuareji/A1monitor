@@ -1,1 +1,6 @@
-﻿[assembly: Parallelize(Scope = ExecutionScope.MethodLevel)]
+﻿//////////////////////////////////////////////////////////////////////////
+/// <summary>
+/// Assembly settings for MSTest. Tests may run in parallel, one method at a time.
+/// </summary>
+//////////////////////////////////////////////////////////////////////////
+[assembly: Parallelize(Scope = ExecutionScope.MethodLevel)]

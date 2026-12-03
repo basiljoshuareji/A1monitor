@@ -48,7 +48,6 @@
       <h2>Live values</h2>
       <p>Temperature: <span id="temperature" class="value">-</span> &deg;C</p>
       <p>Pressure: <span id="pressure" class="value">-</span> mbar</p>
-      <p>Current loop: <span id="current" class="value">-</span> mA</p>
       <p class="muted">Time: <span id="time">-</span></p>
       <p>Buzzer icon: <strong id="buzzer" class="muted">off</strong></p>
     </section>
@@ -133,7 +132,6 @@
       $('temperature').className = 'value ' + (s.temperatureInRange ? 'ok' : 'bad');
       $('pressure').textContent = s.pressure.toFixed(2);
       $('pressure').className = 'value ' + (s.pressureInRange ? 'ok' : 'bad');
-      $('current').textContent = s.currentMa.toFixed(2);
       $('time').textContent = new Date(s.timestampUtc).toLocaleTimeString();
     }
 
@@ -192,7 +190,7 @@
     }
 
     const hub = new signalR.HubConnectionBuilder().withUrl('/hubs/monitor').withAutomaticReconnect().build();
-    hub.on('sample', s => { showSample(s); log('sample', { t: s.temperature, p: s.pressure, mA: s.currentMa }); });
+    hub.on('sample', s => { showSample(s); log('sample', { t: s.temperature, p: s.pressure }); });
     hub.on('alarm', a => { log('alarm', a); refreshAlarms(); });
     hub.on('connectionState', s => { showStatus(s); log('connectionState', s); });
     hub.on('modeChanged', m => log('modeChanged', m));

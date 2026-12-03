@@ -130,7 +130,20 @@ public sealed class AlarmEngine
         }
     }
 
-    // The caller holds the lock.
+    /// <summary>
+    /// Compares one value with its limits and ends or starts the alarm of that quantity.
+    /// </summary>
+    /// <returns>Nothing. The changes are added to the list that was passed in.</returns>
+    /// <param name="changes">The list that receives an Ended change and then a Started change, when they happen.</param>
+    /// <param name="timestampUtc">The time of the reading, in UTC.</param>
+    /// <param name="quantity">Which quantity the value belongs to.</param>
+    /// <param name="value">The reading, in the unit of the quantity.</param>
+    /// <param name="range">The limits for this quantity.</param>
+    /// <Exceptions>None.</Exceptions>
+    /// <remarks>
+    /// The caller holds the lock. An alarm that stays the same type is left
+    /// untouched; a change from Low to High ends the old event and starts a new one.
+    /// </remarks>
     private void Check(List<AlarmChange> changes, DateTime timestampUtc, AlarmQuantity quantity, double value, ThresholdRange range)
     {
         AlarmType? type = null;
@@ -168,6 +181,12 @@ public sealed class AlarmEngine
         }
     }
 
+    /// <summary>
+    /// Makes a copy of an alarm event, so a snapshot cannot be changed by the engine later.
+    /// </summary>
+    /// <returns>A new event with the same field values.</returns>
+    /// <param name="a">The event to copy.</param>
+    /// <Exceptions>None.</Exceptions>
     private static AlarmEvent Copy(AlarmEvent a) => new()
     {
         Id = a.Id,

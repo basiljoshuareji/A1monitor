@@ -57,6 +57,13 @@ internal sealed class RecordingNotifier : ILiveNotifier
     /// <inheritdoc />
     public Task ErrorAsync(NoticeLevel level, string message) => Add(_notices, (level, message));
 
+    /// <summary>
+    /// Adds one item to a list while holding the lock.
+    /// </summary>
+    /// <returns>A task that is already complete.</returns>
+    /// <param name="list">The list to add to.</param>
+    /// <param name="item">The item to add.</param>
+    /// <Exceptions>None.</Exceptions>
     private Task Add<T>(List<T> list, T item)
     {
         lock (_lock)
@@ -67,6 +74,12 @@ internal sealed class RecordingNotifier : ILiveNotifier
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Copies a list while holding the lock.
+    /// </summary>
+    /// <returns>A new list with the items of the list.</returns>
+    /// <param name="list">The list to copy.</param>
+    /// <Exceptions>None.</Exceptions>
     private IReadOnlyList<T> Snapshot<T>(List<T> list)
     {
         lock (_lock)

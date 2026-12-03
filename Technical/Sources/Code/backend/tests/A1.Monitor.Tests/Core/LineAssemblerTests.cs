@@ -14,6 +14,8 @@ public class LineAssemblerTests
 
     /// <summary>Any mix of CR and LF ends a line, and empty lines are skipped.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="text">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("RSP 25.00 C\r\r\n")]
     [DataRow("RSP 25.00 C\r")]
@@ -29,6 +31,7 @@ public class LineAssemblerTests
 
     /// <summary>Several lines in one chunk come out in order.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void SeveralLines_InOneChunk()
     {
@@ -39,6 +42,7 @@ public class LineAssemblerTests
 
     /// <summary>A line split across chunks is joined, and nothing comes out until it is complete.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void ALineSplitAcrossChunks_IsJoined()
     {
@@ -52,6 +56,7 @@ public class LineAssemblerTests
 
     /// <summary>An empty chunk or only line ends give nothing.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void EmptyInput_GivesNothing()
     {
@@ -61,6 +66,7 @@ public class LineAssemblerTests
 
     /// <summary>Reset forgets an incomplete line.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Reset_ForgetsAnIncompleteLine()
     {
@@ -72,6 +78,7 @@ public class LineAssemblerTests
 
     /// <summary>Endless text with no line end cannot grow without limit.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void ARunawayLine_IsDropped()
     {
@@ -85,6 +92,7 @@ public class LineAssemblerTests
 
     /// <summary>A null chunk is a programming error.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void NullChunk_Throws()
     {

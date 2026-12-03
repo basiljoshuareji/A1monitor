@@ -175,7 +175,17 @@ public sealed class MockDevice : ISerialDevice
         }
     }
 
-    // The caller holds the lock. Returns the one reply line for a command.
+    /// <summary>
+    /// Works out the one reply line for a command line.
+    /// </summary>
+    /// <returns>The reply without line ending: an RSP line for a get, an ACK line for a set, ACK 2 for anything else.</returns>
+    /// <param name="line">The command as sent, for example "get temperature".</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The caller holds the lock. A set command can change the mock state.
+    /// </remarks>
     private string HandleCommand(string line)
     {
         var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -197,6 +207,18 @@ public sealed class MockDevice : ISerialDevice
         return "ACK 2";
     }
 
+    /// <summary>
+    /// Runs a set command on the mock state.
+    /// </summary>
+    /// <returns>The ACK code: 0 done, 1 invalid argument, 2 invalid command, 3 not possible in this mode.</returns>
+    /// <param name="name">The command name after "set", for example "simulationMode".</param>
+    /// <param name="args">The words after the name.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The caller holds the lock. The threshold and calibration commands give 2, as the simulator does.
+    /// </remarks>
     private int HandleSet(string name, string[] args)
     {
         switch (name)
@@ -248,6 +270,18 @@ public sealed class MockDevice : ISerialDevice
         }
     }
 
+    /// <summary>
+    /// Stores a manual temperature or pressure for Simulation mode.
+    /// </summary>
+    /// <returns>The ACK code: 0 stored, 1 the value or unit is not valid, 3 the device is in Runtime mode.</returns>
+    /// <param name="args">The words after the command name: a value and an optional unit.</param>
+    /// <param name="isTemperature">True to set the temperature, false to set the pressure.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The caller holds the lock. The stored value is in Celsius or mbar.
+    /// </remarks>
     private int SetSimulatedValue(string[] args, bool isTemperature)
     {
         if (!_simulationMode)
@@ -272,6 +306,18 @@ public sealed class MockDevice : ISerialDevice
         return 0;
     }
 
+    /// <summary>
+    /// Answers a get command from the mock state.
+    /// </summary>
+    /// <returns>The reply line: RSP with the value, ACK 1 for a bad argument, RSP ERROR for an unknown name.</returns>
+    /// <param name="name">The command name after "get", for example "mode".</param>
+    /// <param name="args">The words after the name.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The caller holds the lock. The threshold gets return the current value, as the simulator does.
+    /// </remarks>
     private string HandleGet(string name, string[] args)
     {
         switch (name)
@@ -308,8 +354,30 @@ public sealed class MockDevice : ISerialDevice
         }
     }
 
+    /// <summary>
+    /// Tells whether a value is outside a window. A value on a limit is inside.
+    /// </summary>
+    /// <returns>True when the value is below low or above high.</returns>
+    /// <param name="value">The value to test.</param>
+    /// <param name="low">The low limit.</param>
+    /// <param name="high">The high limit.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
     private static bool IsOutside(double value, double low, double high) => value < low || value > high;
 
+    /// <summary>
+    /// Builds the reply to "get temperature" in the unit that is set or the unit named in the command.
+    /// </summary>
+    /// <returns>A line such as "RSP 25.00 C", or "ACK 1" when the arguments are not valid.</returns>
+    /// <param name="celsius">The temperature in degrees Celsius.</param>
+    /// <param name="args">The optional unit given in the command.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The caller holds the lock. The number has two decimals and uses the invariant culture.
+    /// </remarks>
     private string FormatTemperatureAnswer(double celsius, string[] args)
     {
         var useCelsius = _temperatureInCelsius;
@@ -322,7 +390,20 @@ public sealed class MockDevice : ISerialDevice
         return string.Create(CultureInfo.InvariantCulture, $"RSP {value:F2} {(useCelsius ? "C" : "F")}");
     }
 
-    // Default unit label is hPa; naming mbar in the command gives MBAR (as the simulator does).
+    /// <summary>
+    /// Builds the reply to "get pressure" in the unit that is set or the unit named in the command.
+    /// </summary>
+    /// <returns>A line such as "RSP 650.00 hPa", or "ACK 1" when the arguments are not valid.</returns>
+    /// <param name="mbar">The pressure in mbar.</param>
+    /// <param name="args">The optional unit given in the command.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The caller holds the lock. The default unit label is hPa; naming mbar in
+    /// the command gives MBAR (as the simulator does). The number has two decimals
+    /// and uses the invariant culture.
+    /// </remarks>
     private string FormatPressureAnswer(double mbar, string[] args)
     {
         var useMbar = _pressureInMbar;
@@ -341,7 +422,19 @@ public sealed class MockDevice : ISerialDevice
         return string.Create(CultureInfo.InvariantCulture, $"RSP {value:F2} {label}");
     }
 
-    // Reads "<value> [unit]" and converts the value to Celsius or mbar.
+    /// <summary>
+    /// Reads the arguments "value [unit]" of a set command and converts the value to Celsius or mbar.
+    /// </summary>
+    /// <returns>True when the arguments are valid; false for a missing or non-finite number, an unknown unit or too many words.</returns>
+    /// <param name="args">The words after the command name.</param>
+    /// <param name="isTemperature">True to read a temperature, false to read a pressure.</param>
+    /// <param name="value">Receives the value in Celsius or mbar; 0 when the arguments are not valid.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The caller holds the lock. Without a unit word, the unit that is set on the mock is used.
+    /// </remarks>
     private bool TryReadValue(string[] args, bool isTemperature, out double value)
     {
         value = 0;
@@ -374,6 +467,15 @@ public sealed class MockDevice : ISerialDevice
         return true;
     }
 
+    /// <summary>
+    /// Reads a temperature unit word, C or F, in any letter case.
+    /// </summary>
+    /// <returns>True when the word is a known unit.</returns>
+    /// <param name="text">The word to read.</param>
+    /// <param name="celsius">Receives true for C and false for F; true when the word is not a unit.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
     private static bool TryParseTemperatureUnit(string text, out bool celsius)
     {
         celsius = true;
@@ -391,6 +493,15 @@ public sealed class MockDevice : ISerialDevice
         return false;
     }
 
+    /// <summary>
+    /// Reads a pressure unit word, mbar or psi, in any letter case.
+    /// </summary>
+    /// <returns>True when the word is a known unit.</returns>
+    /// <param name="text">The word to read.</param>
+    /// <param name="mbar">Receives true for mbar and false for psi; true when the word is not a unit.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
     private static bool TryParsePressureUnit(string text, out bool mbar)
     {
         mbar = true;
@@ -408,6 +519,16 @@ public sealed class MockDevice : ISerialDevice
         return false;
     }
 
+    /// <summary>
+    /// Gives the temperature the device would measure now.
+    /// </summary>
+    /// <returns>The temperature in degrees Celsius: the manual value in Simulation mode, otherwise a sine wave of the clock.</returns>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The caller holds the lock. The wave runs between 20 and 30 C with a period of 60 seconds.
+    /// </remarks>
     private double CurrentTemperature()
     {
         return _simulationMode
@@ -415,6 +536,16 @@ public sealed class MockDevice : ISerialDevice
             : TemperatureMean + (TemperatureAmplitude * Math.Sin(2.0 * Math.PI * ElapsedSeconds() / TemperaturePeriodSeconds));
     }
 
+    /// <summary>
+    /// Gives the pressure the device would measure now.
+    /// </summary>
+    /// <returns>The pressure in mbar: the manual value in Simulation mode, otherwise a sine wave of the clock.</returns>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The caller holds the lock. The wave runs between 400 and 900 mbar with a period of 90 seconds.
+    /// </remarks>
     private double CurrentPressure()
     {
         return _simulationMode
@@ -422,5 +553,12 @@ public sealed class MockDevice : ISerialDevice
             : PressureMean + (PressureAmplitude * Math.Sin(2.0 * Math.PI * ElapsedSeconds() / PressurePeriodSeconds));
     }
 
+    /// <summary>
+    /// Gives the time since the mock device was created.
+    /// </summary>
+    /// <returns>The elapsed time in seconds, read from the injected clock.</returns>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
     private double ElapsedSeconds() => (_time.GetUtcNow() - _startedAt).TotalSeconds;
 }

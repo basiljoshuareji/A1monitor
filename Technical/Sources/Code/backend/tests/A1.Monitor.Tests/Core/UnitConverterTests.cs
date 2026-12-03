@@ -12,6 +12,9 @@ public class UnitConverterTests
 {
     /// <summary>Known Fahrenheit and Celsius pairs convert both ways.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="fahrenheit">A test input; see the DataRow attributes.</param>
+    /// <param name="celsius">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(32.0, 0.0)]
     [DataRow(212.0, 100.0)]
@@ -25,6 +28,7 @@ public class UnitConverterTests
 
     /// <summary>One psi is about 68.9476 mbar, and the conversion round-trips.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Pressure_ConvertsBothWays()
     {

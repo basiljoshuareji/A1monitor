@@ -15,7 +15,7 @@ describe('validation', () => {
     pressureMax: 1100,
     rateMinSeconds: 1,
     rateMaxSeconds: 5,
-    graphWindowMinutes: [60, 360, 720],
+    graphWindowMinutes: [30, 60, 180],
   };
 
   it('accepts valid limits', () => {

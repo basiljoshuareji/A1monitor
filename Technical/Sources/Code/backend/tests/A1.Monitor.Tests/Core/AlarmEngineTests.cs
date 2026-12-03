@@ -21,6 +21,14 @@ public class AlarmEngineTests
 
     private readonly AlarmEngine _engine = new();
 
+    /// <summary>
+    /// Gives one pair of readings to the alarm engine, with the standard limits and a time that starts at T0.
+    /// </summary>
+    /// <returns>The alarm changes that this reading caused.</returns>
+    /// <param name="temperature">The temperature in degrees Celsius.</param>
+    /// <param name="pressure">The pressure in mbar.</param>
+    /// <param name="seconds">How many seconds after T0 the reading was received.</param>
+    /// <Exceptions>ArgumentException when a reading is not a real number.</Exceptions>
     private IReadOnlyList<AlarmChange> Evaluate(double temperature, double pressure, int seconds = 0)
     {
         return _engine.Evaluate(T0.AddSeconds(seconds), temperature, pressure, Temperature, Pressure);
@@ -28,6 +36,9 @@ public class AlarmEngineTests
 
     /// <summary>Values inside the limits, and exactly on a limit, raise nothing.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="temperature">A test input; see the DataRow attributes.</param>
+    /// <param name="pressure">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(25.0, 650.0)]
     [DataRow(15.0, 300.0)]
@@ -40,6 +51,7 @@ public class AlarmEngineTests
 
     /// <summary>A temperature below the low limit starts a Low alarm with the value and the broken limit.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void TemperatureBelowLow_StartsALowAlarm()
     {
@@ -59,6 +71,7 @@ public class AlarmEngineTests
 
     /// <summary>A pressure above the high limit starts a High alarm.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void PressureAboveHigh_StartsAHighAlarm()
     {
@@ -73,6 +86,7 @@ public class AlarmEngineTests
 
     /// <summary>While the value stays out of range there is one alarm, not one per sample.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void StayingOutOfRange_DoesNotRaiseAgain()
     {
@@ -85,6 +99,7 @@ public class AlarmEngineTests
 
     /// <summary>When the value comes back in range the same alarm ends, with its end time.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void BackInRange_EndsTheSameAlarm()
     {
@@ -101,6 +116,7 @@ public class AlarmEngineTests
 
     /// <summary>A value that jumps from below the low limit to above the high limit ends one alarm and starts the next.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void LowToHigh_EndsOneAndStartsTheOther()
     {
@@ -119,6 +135,7 @@ public class AlarmEngineTests
 
     /// <summary>Temperature and pressure alarms are independent.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void TemperatureAndPressure_AreIndependent()
     {
@@ -135,6 +152,7 @@ public class AlarmEngineTests
 
     /// <summary>Changing the limits while an alarm is active ends it at the next sample (FR-THR-04).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void RaisingTheHighLimit_EndsTheAlarmOnTheNextSample()
     {
@@ -148,6 +166,7 @@ public class AlarmEngineTests
 
     /// <summary>Closing everything ends all active alarms and clears the engine.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void CloseAll_EndsEveryActiveAlarm()
     {
@@ -163,6 +182,7 @@ public class AlarmEngineTests
 
     /// <summary>The active-alarm list is a snapshot, so a caller cannot change the engine's state.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void ActiveAlarms_IsASnapshot()
     {
@@ -178,6 +198,7 @@ public class AlarmEngineTests
 
     /// <summary>Only an active alarm with a database Id can be acknowledged.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void MarkAcknowledged_NeedsAnActiveAlarmWithAnId()
     {
@@ -193,6 +214,7 @@ public class AlarmEngineTests
 
     /// <summary>A new alarm after an acknowledged one shows again, unacknowledged.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void NewAlarm_StartsUnacknowledged()
     {
@@ -208,6 +230,7 @@ public class AlarmEngineTests
 
     /// <summary>A reading that is not a real number is a programming error and is refused.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void NotANumber_IsRefused()
     {

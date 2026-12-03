@@ -21,6 +21,11 @@ public class ErrorHandlerTests
 {
     private readonly GlobalExceptionHandler _handler = new(new LoggerConfiguration().CreateLogger());
 
+    /// <summary>
+    /// Makes an HTTP context with an empty services list and a memory stream for the response body.
+    /// </summary>
+    /// <returns>The new context.</returns>
+    /// <Exceptions>None.</Exceptions>
     private static DefaultHttpContext CreateContext()
     {
         return new DefaultHttpContext
@@ -30,6 +35,12 @@ public class ErrorHandlerTests
         };
     }
 
+    /// <summary>
+    /// Gives an exception to the error handler and reads the problem-details answer it wrote.
+    /// </summary>
+    /// <returns>The status code and the JSON body that the handler wrote.</returns>
+    /// <param name="exception">The exception to handle.</param>
+    /// <Exceptions>AssertFailedException when the handler does not handle the exception or the content type is wrong.</Exceptions>
     private async Task<(int Status, JsonElement Body)> Handle(Exception exception)
     {
         var context = CreateContext();
@@ -45,6 +56,7 @@ public class ErrorHandlerTests
 
     /// <summary>The messages from invalid input are passed on, with a list of errors, as 400.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ValidationErrors_Are400WithTheMessages()
     {
@@ -58,6 +70,7 @@ public class ErrorHandlerTests
 
     /// <summary>Device problems map to the right status, with the friendly message unchanged.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task DeviceProblems_MapToTheRightStatus()
     {
@@ -80,6 +93,7 @@ public class ErrorHandlerTests
 
     /// <summary>A database that is down is a 503 with a plain message, whichever way it shows up.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ADatabaseThatIsDown_Is503()
     {
@@ -96,6 +110,7 @@ public class ErrorHandlerTests
 
     /// <summary>A settings file that cannot be written gives a plain message.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ASettingsFileThatCannotBeWritten_Is500WithAPlainMessage()
     {
@@ -108,6 +123,7 @@ public class ErrorHandlerTests
 
     /// <summary>An unknown error never leaks its message or stack trace.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task AnUnknownError_LeaksNothing()
     {
@@ -124,6 +140,7 @@ public class ErrorHandlerTests
 
     /// <summary>When the browser has gone away, nothing is written.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ACancelledRequest_WritesNothing()
     {
@@ -138,8 +155,19 @@ public class ErrorHandlerTests
         Assert.AreEqual(0, context.Response.Body.Length);
     }
 
+    //////////////////////////////////////////////////////////////////////////
+    /// <summary>
+    /// A database exception that a test can create, because DbException cannot be created directly.
+    /// </summary>
+    //////////////////////////////////////////////////////////////////////////
     private sealed class FakeDbException : DbException
     {
+        /// <summary>
+        /// Creates the exception with a message.
+        /// </summary>
+        /// <returns>Nothing.</returns>
+        /// <param name="message">The text of the exception.</param>
+        /// <Exceptions>None.</Exceptions>
         public FakeDbException(string message)
             : base(message)
         {

@@ -89,6 +89,12 @@ public sealed class DeviceRejectedException : DeviceException
     /// <summary>The ACK status code that the device sent.</summary>
     public int StatusCode { get; }
 
+    /// <summary>
+    /// Chooses the friendly message for an ACK status code.
+    /// </summary>
+    /// <returns>The message for the user; a general refusal text for an unknown code.</returns>
+    /// <param name="statusCode">The ACK status code from the device.</param>
+    /// <Exceptions>None.</Exceptions>
     private static string MessageFor(int statusCode)
     {
         return statusCode switch

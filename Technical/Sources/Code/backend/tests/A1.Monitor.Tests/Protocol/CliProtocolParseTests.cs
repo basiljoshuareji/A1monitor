@@ -16,6 +16,10 @@ public class CliProtocolParseTests
 
     /// <summary>An ACK line carries its status code, and only code 0 is success.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="line">A test input; see the DataRow attributes.</param>
+    /// <param name="code">A test input; see the DataRow attributes.</param>
+    /// <param name="success">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("ACK 0", 0, true)]
     [DataRow("ACK 1", 1, false)]
@@ -34,6 +38,7 @@ public class CliProtocolParseTests
 
     /// <summary>An RSP line keeps its fields in order.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Response_KeepsItsFields()
     {
@@ -45,6 +50,10 @@ public class CliProtocolParseTests
 
     /// <summary>The three notifications are understood, with flag 1 as started and 0 as ended.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="line">A test input; see the DataRow attributes.</param>
+    /// <param name="subject">A test input; see the DataRow attributes.</param>
+    /// <param name="flag">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("NOTIFY PRS 1", NotificationSubject.Pressure, true)]
     [DataRow("NOTIFY PRS 0", NotificationSubject.Pressure, false)]
@@ -63,6 +72,8 @@ public class CliProtocolParseTests
 
     /// <summary>Empty, malformed and unknown lines become InvalidMessage and never throw.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="line">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(null)]
     [DataRow("")]
@@ -88,6 +99,10 @@ public class CliProtocolParseTests
 
     /// <summary>The mode words are mapped; calibration is a known word that the software does not drive.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="line">A test input; see the DataRow attributes.</param>
+    /// <param name="expectedOk">A test input; see the DataRow attributes.</param>
+    /// <param name="expectedMode">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("RSP RUNTIMEMODE", true, DeviceMode.Runtime)]
     [DataRow("RSP SIMULATIONMODE", true, DeviceMode.Simulation)]
@@ -107,6 +122,10 @@ public class CliProtocolParseTests
 
     /// <summary>Temperature answers are read and converted to Celsius.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="line">A test input; see the DataRow attributes.</param>
+    /// <param name="expectedOk">A test input; see the DataRow attributes.</param>
+    /// <param name="expected">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("RSP 25.5 C", true, 25.5)]
     [DataRow("RSP -3 C", true, -3.0)]
@@ -130,6 +149,10 @@ public class CliProtocolParseTests
 
     /// <summary>Pressure answers are read and converted to mbar.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="line">A test input; see the DataRow attributes.</param>
+    /// <param name="expectedOk">A test input; see the DataRow attributes.</param>
+    /// <param name="expected">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("RSP 650 MBAR", true, 650.0)]
     [DataRow("RSP 650.25 mbar", true, 650.25)]
@@ -155,6 +178,7 @@ public class CliProtocolParseTests
     /// get command with "RSP ERROR".
     /// </summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void RepliesFromTheRealSimulator_AreUnderstood()
     {
@@ -180,6 +204,7 @@ public class CliProtocolParseTests
 
     /// <summary>The alarm status answer gives the three flags.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void AlarmStatus_IsRead()
     {
@@ -191,6 +216,8 @@ public class CliProtocolParseTests
 
     /// <summary>A wrongly ordered, short or non-binary alarm status answer is refused.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="line">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("RSP PRS 0 TMP 1 SYS_ERROR 0")]
     [DataRow("RSP TMP 1 PRS 0")]

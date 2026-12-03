@@ -30,8 +30,23 @@ public sealed class ArchiveService
     /// <summary>The most samples that one query may load.</summary>
     public const int MaxRows = 500_000;
 
+    /// <summary>
+    /// The earliest start that an archive query accepts: midnight at the start of 1 December 2026
+    /// in the local time of this PC, in UTC. The screen uses the same date.
+    /// </summary>
+    public static readonly DateTime EarliestStartUtc =
+        TimeZoneInfo.ConvertTimeToUtc(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Unspecified), TimeZoneInfo.Local);
+
+    /// <summary>
+    /// How far the end of a query may be ahead of this PC's clock. The screen never asks for an end
+    /// that is later than its own current moment; this small margin only absorbs the difference
+    /// between the browser's clock and this one.
+    /// </summary>
+    public static readonly TimeSpan EndTolerance = TimeSpan.FromMinutes(1);
+
     private readonly ISampleRepository _samples;
     private readonly SettingsService _settings;
+    private readonly TimeProvider _clock;
 
     /// <summary>
     /// Creates the service.
@@ -39,15 +54,17 @@ public sealed class ArchiveService
     /// <returns>Nothing.</returns>
     /// <param name="samples">Where the samples are read from.</param>
     /// <param name="settings">The settings service (the current limits for Current mode).</param>
+    /// <param name="clock">The clock that tells the current moment; the system clock when null.</param>
     /// <Exceptions>
-    /// ArgumentNullException when an argument is null.
+    /// ArgumentNullException when samples or settings is null.
     /// </Exceptions>
-    public ArchiveService(ISampleRepository samples, SettingsService settings)
+    public ArchiveService(ISampleRepository samples, SettingsService settings, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(samples);
         ArgumentNullException.ThrowIfNull(settings);
         _samples = samples;
         _settings = settings;
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>
@@ -60,7 +77,7 @@ public sealed class ArchiveService
     /// <param name="mode">Whether the stored or the current limits colour the points.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     /// <Exceptions>
-    /// RequestValidationException when the range or the budget is not valid, or the range holds too many samples.
+    /// RequestValidationException when the range or the budget is not valid (including a start before 1 December 2026 or an end in the future), or the range holds too many samples.
     /// Database exceptions when the database is not reachable.
     /// </Exceptions>
     public async Task<ArchiveResult> QueryAsync(
@@ -71,9 +88,19 @@ public sealed class ArchiveService
         CancellationToken cancellationToken = default)
     {
         var errors = new List<string>();
+        if (fromUtc < EarliestStartUtc)
+        {
+            errors.Add("The start date cannot be before 1 December 2026.");
+        }
+
         if (toUtc <= fromUtc)
         {
             errors.Add("The end time must be after the start time.");
+        }
+
+        if (toUtc > _clock.GetUtcNow().UtcDateTime + EndTolerance)
+        {
+            errors.Add("The end date and time cannot be in the future.");
         }
 
         if (maxPoints < MinMaxPoints || maxPoints > MaxMaxPoints)

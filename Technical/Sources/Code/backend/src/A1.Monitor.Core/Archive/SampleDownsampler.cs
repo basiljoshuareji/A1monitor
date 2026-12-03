@@ -95,7 +95,15 @@ public static class SampleDownsampler
         return points;
     }
 
-    // Collects the statistics of one bucket.
+    //////////////////////////////////////////////////////////////////////////
+    /// <summary>
+    /// Collects the statistics of one time bucket: count, minimum, sum and maximum of each quantity.
+    /// </summary>
+    /// <remarks>
+    /// Also remembers whether every sample in the bucket was in range when it
+    /// was stored, and keeps the first sample for its time and stored limits.
+    /// </remarks>
+    //////////////////////////////////////////////////////////////////////////
     private sealed class Bucket
     {
         private readonly Sample _first;
@@ -109,6 +117,14 @@ public static class SampleDownsampler
         private bool _temperatureAllInRange = true;
         private bool _pressureAllInRange = true;
 
+        /// <summary>
+        /// Starts a bucket with its first sample.
+        /// </summary>
+        /// <returns>Nothing.</returns>
+        /// <param name="first">The oldest sample of the bucket.</param>
+        /// <Exceptions>
+        /// NullReferenceException when first is null; the caller never passes null.
+        /// </Exceptions>
         public Bucket(Sample first)
         {
             _first = first;
@@ -117,8 +133,26 @@ public static class SampleDownsampler
             Add(first, isFirst: true);
         }
 
+        /// <summary>
+        /// Adds a later sample to the bucket.
+        /// </summary>
+        /// <returns>Nothing.</returns>
+        /// <param name="sample">The sample to add.</param>
+        /// <Exceptions>
+        /// NullReferenceException when sample is null; the caller never passes null.
+        /// </Exceptions>
         public void Add(Sample sample) => Add(sample, isFirst: false);
 
+        /// <summary>
+        /// Turns the statistics of the bucket into one archive point.
+        /// </summary>
+        /// <returns>The point with minimum, average and maximum of both quantities, the colour flags and the limits used.</returns>
+        /// <param name="mode">Stored uses the flags and limits saved with the samples; Current uses the limits passed in.</param>
+        /// <param name="currentTemperature">The current temperature limits (used in Current mode).</param>
+        /// <param name="currentPressure">The current pressure limits (used in Current mode).</param>
+        /// <Exceptions>
+        /// NullReferenceException when a range is null in Current mode; Downsample checks this first.
+        /// </Exceptions>
         public ArchivePoint ToPoint(ArchiveThresholdMode mode, ThresholdRange currentTemperature, ThresholdRange currentPressure)
         {
             bool temperatureOk;
@@ -161,6 +195,15 @@ public static class SampleDownsampler
                 presHigh);
         }
 
+        /// <summary>
+        /// Updates the count, sums, minimums, maximums and in-range flags with one sample.
+        /// </summary>
+        /// <returns>Nothing.</returns>
+        /// <param name="sample">The sample to add.</param>
+        /// <param name="isFirst">True for the sample that started the bucket; its values already set the minimums and maximums.</param>
+        /// <Exceptions>
+        /// NullReferenceException when sample is null; the callers never pass null.
+        /// </Exceptions>
         private void Add(Sample sample, bool isFirst)
         {
             _count++;

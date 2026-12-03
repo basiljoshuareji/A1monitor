@@ -187,6 +187,13 @@ try
             await using var db = await factory.CreateDbContextAsync();
             await db.Database.MigrateAsync();
             logger.Information("Database is up to date.");
+
+            // The alarm engine keeps its alarms in memory, so an alarm that was active when the backend last stopped has no end time yet.
+            var closed = await app.Services.GetRequiredService<IAlarmRepository>().CloseOpenAsync();
+            if (closed > 0)
+            {
+                logger.Information("{Count} alarm(s) from the previous run had no end time and were ended.", closed);
+            }
         }
         catch (Exception ex)
         {
@@ -223,9 +230,15 @@ finally
 
 return 0;
 
+//////////////////////////////////////////////////////////////////////////
 /// <summary>
 /// Makes the Program type visible to the API tests (WebApplicationFactory).
 /// </summary>
+/// <remarks>
+/// The class is empty. The start-up code above is compiled into the other
+/// part of this class, which the compiler generates.
+/// </remarks>
+//////////////////////////////////////////////////////////////////////////
 public partial class Program
 {
 }

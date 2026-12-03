@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { LiveDataService } from '../../core/live-data.service';
 import { validateThresholds } from '../../core/validation';
 
@@ -12,9 +12,11 @@ import { validateThresholds } from '../../core/validation';
 /// and the backend raises an alarm when a value arrives below the low or above the high limit.
 /// Input is checked here first, in plain words, with the measuring range that the backend sends,
 /// and the backend checks again (NFR-REL-03); its messages are shown if it refuses. "Apply" is
-/// off, with a reason in its tooltip, while nothing changed or the input is not valid. "Undo"
-/// puts the saved values back. The rate (1 to 5 seconds) is saved as soon as it is chosen and
-/// takes effect on the next reading, without a restart.
+/// off, with a reason in its tooltip, while nothing changed or the input is not valid. The rate
+/// (1 to 5 seconds) is saved as soon as it is chosen and takes effect on the next reading,
+/// without a restart. The card is used on the Live tab and, without the rate (showRate is false),
+/// on the Archive tab while the user colours the archive with the current limits; both cards show
+/// and change the same saved limits.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
 @Component({
@@ -62,22 +64,21 @@ import { validateThresholds } from '../../core/validation';
         <span [title]="applyHint()">
           <button type="button" class="primary" [disabled]="!canApply()" (click)="apply()">Apply</button>
         </span>
-        <span [title]="dirty() ? 'Put the saved limits back.' : 'Nothing has been changed.'">
-          <button type="button" [disabled]="!dirty()" (click)="undo()">Undo</button>
-        </span>
         @if (saved()) {
           <span class="muted" role="status">Saved.</span>
         }
       </div>
 
-      <label class="rate" title="How often the software asks the device for a new reading. A change takes effect on the next reading.">
-        Read every
-        <select [value]="rate()" (change)="changeRate($event)">
-          @for (s of rateOptions(); track s) {
-            <option [value]="s" [selected]="s === rate()">{{ s }} {{ s === 1 ? 'second' : 'seconds' }}</option>
-          }
-        </select>
-      </label>
+      @if (showRate()) {
+        <label class="rate" title="How often the software asks the device for a new reading. A change takes effect on the next reading.">
+          Read every
+          <select [value]="rate()" (change)="changeRate($event)">
+            @for (s of rateOptions(); track s) {
+              <option [value]="s" [selected]="s === rate()">{{ s }} {{ s === 1 ? 'second' : 'seconds' }}</option>
+            }
+          </select>
+        </label>
+      }
     </section>
   `,
   styles: `
@@ -125,6 +126,9 @@ import { validateThresholds } from '../../core/validation';
 })
 export class ThresholdPanelComponent {
   private readonly live = inject(LiveDataService);
+
+  /** False hides the reading rate (the Archive tab has no reading rate). */
+  readonly showRate = input(true);
 
   protected readonly tLow = signal('');
   protected readonly tHigh = signal('');
@@ -195,16 +199,6 @@ export class ThresholdPanelComponent {
     this.saved.set(false);
     this.serverErrors.set([]);
     return (event.target as HTMLInputElement).value;
-  }
-
-  /// <summary>
-  /// Puts the saved limits back into the fields.
-  /// </summary>
-  /// <returns>Nothing.</returns>
-  /// <Exceptions>None.</Exceptions>
-  protected undo(): void {
-    this.fill();
-    this.serverErrors.set([]);
   }
 
   /// <summary>

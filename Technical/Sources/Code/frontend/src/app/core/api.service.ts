@@ -110,12 +110,12 @@ export class ApiService {
     return this.call(this.http.put<AppSettings>('/api/settings/rate', { seconds }));
   }
 
-  /// <summary>Saves the live graph window.</summary>
+  /// <summary>Saves the window of the live temperature graph, of the live pressure graph, or of both.</summary>
   /// <returns>The new settings.</returns>
-  /// <param name="graphWindowMinutes">60, 360 or 720.</param>
-  /// <Exceptions>ApiError when the window is not one of the options.</Exceptions>
-  putDisplay(graphWindowMinutes: number): Promise<AppSettings> {
-    return this.call(this.http.put<AppSettings>('/api/settings/display', { graphWindowMinutes }));
+  /// <param name="change">The window in minutes (30, 60 or 180) of each graph that changes; a graph that is left out keeps its window.</param>
+  /// <Exceptions>ApiError when a window is not one of the options.</Exceptions>
+  putDisplay(change: { temperatureWindowMinutes?: number; pressureWindowMinutes?: number }): Promise<AppSettings> {
+    return this.call(this.http.put<AppSettings>('/api/settings/display', change));
   }
 
   /// <summary>Restores the built-in default settings.</summary>

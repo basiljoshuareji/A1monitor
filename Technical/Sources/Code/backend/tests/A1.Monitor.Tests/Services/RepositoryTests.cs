@@ -24,6 +24,7 @@ public class RepositoryTests
 
     /// <summary>Creates repositories on a new empty database.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestInitialize]
     public void Setup()
     {
@@ -32,12 +33,18 @@ public class RepositoryTests
         _alarms = new AlarmRepository(_db);
     }
 
+    /// <summary>
+    /// Makes a sample in Simulation mode that was taken some seconds after T0, with the limits 15 to 50 degrees and 300 to 1100 mbar.
+    /// </summary>
+    /// <returns>The new sample.</returns>
+    /// <param name="seconds">How many seconds after T0 the sample was taken.</param>
+    /// <param name="temperature">The temperature in degrees Celsius.</param>
+    /// <Exceptions>None.</Exceptions>
     private static Sample Make(int seconds, double temperature = 25) => new()
     {
         TimestampUtc = T0.AddSeconds(seconds),
         Temperature = temperature,
         Pressure = 650,
-        CurrentMa = 11,
         Mode = DeviceMode.Simulation,
         TemperatureInRange = true,
         PressureInRange = true,
@@ -49,6 +56,7 @@ public class RepositoryTests
 
     /// <summary>A saved sample gets an Id and every field comes back, including the mode and the UTC kind.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Sample_RoundTrips()
     {
@@ -68,6 +76,7 @@ public class RepositoryTests
 
     /// <summary>A range returns samples oldest first, with both ends included, and respects the limit.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task SampleRange_IsOrderedInclusiveAndLimited()
     {
@@ -87,6 +96,7 @@ public class RepositoryTests
 
     /// <summary>An empty range gives an empty list, and a bad limit is refused.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task EmptyRange_AndBadLimit()
     {
@@ -96,6 +106,7 @@ public class RepositoryTests
 
     /// <summary>A new alarm gets an Id, and ending it later changes only the end time.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Alarm_IsAddedThenEnded()
     {
@@ -128,6 +139,7 @@ public class RepositoryTests
     /// ends the alarm, because only the end time is written.
     /// </summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task EndingAnAlarm_KeepsTheAcknowledgement()
     {
@@ -143,8 +155,36 @@ public class RepositoryTests
         Assert.AreEqual(T0.AddSeconds(10), read.EndUtc);
     }
 
+    /// <summary>
+    /// Alarms that are still open when the backend starts are ended at the time of the last stored sample (never before their start);
+    /// alarms that already ended are left alone.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task CloseOpen_EndsTheStaleAlarms()
+    {
+        await _samples.AddAsync(Make(600));
+        var stale = new AlarmEvent { StartUtc = T0.AddSeconds(100), Quantity = AlarmQuantity.Pressure, Type = AlarmType.High, Value = 900, Limit = 850 };
+        var late = new AlarmEvent { StartUtc = T0.AddSeconds(700), Quantity = AlarmQuantity.Temperature, Type = AlarmType.High, Value = 60, Limit = 50 };
+        var ended = new AlarmEvent { StartUtc = T0, EndUtc = T0.AddSeconds(5), Quantity = AlarmQuantity.Temperature, Type = AlarmType.Low, Value = 1, Limit = 15 };
+        await _alarms.SaveAsync(stale);
+        await _alarms.SaveAsync(late);
+        await _alarms.SaveAsync(ended);
+
+        var count = await _alarms.CloseOpenAsync();
+        var rows = await _alarms.GetRangeAsync(T0, T0.AddHours(1));
+
+        Assert.AreEqual(2, count);
+        Assert.AreEqual(T0.AddSeconds(600), rows.Single(r => r.Id == stale.Id).EndUtc);
+        Assert.AreEqual(T0.AddSeconds(700), rows.Single(r => r.Id == late.Id).EndUtc);
+        Assert.AreEqual(T0.AddSeconds(5), rows.Single(r => r.Id == ended.Id).EndUtc);
+        Assert.AreEqual(0, await _alarms.CloseOpenAsync());
+    }
+
     /// <summary>Acknowledging an unknown alarm says so.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task AcknowledgingAnUnknownAlarm_ReturnsFalse()
     {
@@ -153,6 +193,7 @@ public class RepositoryTests
 
     /// <summary>The alarm history is newest first and filtered by start time.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task AlarmHistory_IsNewestFirst()
     {
@@ -170,6 +211,7 @@ public class RepositoryTests
 
     /// <summary>Null arguments are refused.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task NullArguments_AreRefused()
     {

@@ -15,7 +15,38 @@
   font-size: 1rem;
 }
 
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.head h2 {
+  margin: 0;
+}
+
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.window {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-right: 0.4rem;
+}
+
 .plot {
   flex: 1;
   min-height: 0;
+}
+
+/* A short line of information under the header (used by the archive cards). */
+.note {
+  margin: 0;
+  font-size: 0.85rem;
 }

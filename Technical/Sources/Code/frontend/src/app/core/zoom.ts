@@ -21,6 +21,27 @@ export interface ViewRange {
 export const followToleranceMs = 3000;
 
 /// <summary>
+/// Computes the visible time span after a zoom that stays live: only the length of the span
+/// changes, the right edge stays at "now" (the caller builds the range from the clock).
+/// </summary>
+/// <returns>The new span in milliseconds, or null when it reaches the whole live window, which
+/// means the graph shows the plain live window again.</returns>
+/// <param name="spanMs">The span that is shown now, in milliseconds.</param>
+/// <param name="factor">Below 1 zooms in (0.5 shows half the time), above 1 zooms out.</param>
+/// <param name="windowMs">The length of the live window in milliseconds.</param>
+/// <param name="minimumSpanMs">The shortest span that is allowed.</param>
+/// <Exceptions>
+/// RangeError when the factor is not above 0.
+/// </Exceptions>
+export function liveSpan(spanMs: number, factor: number, windowMs: number, minimumSpanMs: number): number | null {
+  if (!(factor > 0)) {
+    throw new RangeError('The zoom factor must be above 0.');
+  }
+  const span = Math.max(minimumSpanMs, spanMs * factor);
+  return span >= windowMs ? null : span;
+}
+
+/// <summary>
 /// Computes the range after zooming.
 /// </summary>
 /// <returns>The new range.</returns>
@@ -38,6 +59,40 @@ export function zoomedRange(view: ViewRange, nowMs: number, factor: number, mini
   const span = Math.max(minimumSpanMs, (view.to - view.from) * factor);
   const followsNow = view.to >= nowMs - followToleranceMs;
   return clampRange(followsNow ? { from: view.to - span, to: view.to } : centred(view, span), nowMs, minimumSpanMs);
+}
+
+/// <summary>
+/// Tells whether the mouse is at the right edge of a graph, where the newest data is. The zone is
+/// the last part of the plot width and the margin to the right of the plot. The wheel stays live
+/// there; anywhere else in the graph it zooms around the time under the cursor.
+/// </summary>
+/// <returns>True when the position is in the right edge zone.</returns>
+/// <param name="xPx">The mouse position from the left side of the graph box, in pixels.</param>
+/// <param name="widthPx">The width of the graph box in pixels.</param>
+/// <param name="plotLeftPx">The margin left of the plot (the axis labels), in pixels.</param>
+/// <param name="plotRightMarginPx">The margin right of the plot, in pixels.</param>
+/// <param name="fraction">The part of the plot width, counted from its right end, that is the zone (0.1 is a tenth).</param>
+/// <Exceptions>None.</Exceptions>
+export function inRightEdgeZone(xPx: number, widthPx: number, plotLeftPx: number, plotRightMarginPx: number, fraction: number): boolean {
+  const plotWidth = Math.max(0, widthPx - plotLeftPx - plotRightMarginPx);
+  return xPx >= plotLeftPx + plotWidth * (1 - fraction);
+}
+
+/// <summary>
+/// Finds the time under the mouse in a graph. A position over the axis labels or the margins
+/// counts as the nearest edge of the plot.
+/// </summary>
+/// <returns>The time in milliseconds since 1970 (UTC).</returns>
+/// <param name="xPx">The mouse position from the left side of the graph box, in pixels.</param>
+/// <param name="widthPx">The width of the graph box in pixels.</param>
+/// <param name="plotLeftPx">The margin left of the plot (the axis labels), in pixels.</param>
+/// <param name="plotRightMarginPx">The margin right of the plot, in pixels.</param>
+/// <param name="view">The time range that the plot shows.</param>
+/// <Exceptions>None.</Exceptions>
+export function timeAtPixel(xPx: number, widthPx: number, plotLeftPx: number, plotRightMarginPx: number, view: ViewRange): number {
+  const plotWidth = widthPx - plotLeftPx - plotRightMarginPx;
+  const fraction = plotWidth > 0 ? Math.min(1, Math.max(0, (xPx - plotLeftPx) / plotWidth)) : 1;
+  return view.from + fraction * (view.to - view.from);
 }
 
 /// <summary>

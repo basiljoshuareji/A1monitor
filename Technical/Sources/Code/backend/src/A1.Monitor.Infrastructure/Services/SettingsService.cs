@@ -107,17 +107,30 @@ public sealed class SettingsService
     }
 
     /// <summary>
-    /// Changes the live graph window (FR-GRF-05).
+    /// Changes the window of one or both live graphs (FR-GRF-05). A graph whose value is null keeps its window.
     /// </summary>
     /// <returns>A copy of the new settings.</returns>
-    /// <param name="minutes">60, 360 or 720.</param>
+    /// <param name="temperatureMinutes">The window of the temperature graph (30, 60 or 180), or null to keep it.</param>
+    /// <param name="pressureMinutes">The window of the pressure graph (30, 60 or 180), or null to keep it.</param>
     /// <Exceptions>
-    /// RequestValidationException when the window is not one of the options. IOException when the file cannot be written.
+    /// RequestValidationException when no window is given or a window is not one of the options. IOException when the file cannot be written.
     /// </Exceptions>
-    public AppSettings UpdateGraphWindow(int minutes)
+    public AppSettings UpdateGraphWindow(int? temperatureMinutes, int? pressureMinutes)
     {
-        var changed = Change(s => s.Display.GraphWindowMinutes = minutes);
-        _logger.Information("The graph window was changed to {Minutes} minutes.", minutes);
+        if (temperatureMinutes is null && pressureMinutes is null)
+        {
+            throw new RequestValidationException("Please give the window of at least one graph.");
+        }
+
+        var changed = Change(s =>
+        {
+            s.Display.TemperatureWindowMinutes = temperatureMinutes ?? s.Display.TemperatureWindowMinutes;
+            s.Display.PressureWindowMinutes = pressureMinutes ?? s.Display.PressureWindowMinutes;
+        });
+        _logger.Information(
+            "The graph windows are now {Temperature} minutes (temperature) and {Pressure} minutes (pressure).",
+            changed.Display.TemperatureWindowMinutes,
+            changed.Display.PressureWindowMinutes);
         return changed;
     }
 
@@ -162,26 +175,48 @@ public sealed class SettingsService
     }
 
     /// <summary>
-    /// Restores the built-in defaults and writes them to the file (FR-CFG-03).
+    /// Restores the built-in defaults for the limits, the reading rate, the graph window and the
+    /// stored mode, keeps the port settings, and writes the result to the file (FR-CFG-03).
     /// </summary>
-    /// <returns>A copy of the default settings.</returns>
+    /// <returns>A copy of the new settings.</returns>
     /// <Exceptions>
-    /// IOException when the file cannot be written.
+    /// IOException when the file cannot be written; the current settings stay as they were.
     /// </Exceptions>
+    /// <remarks>
+    /// The port settings are the user's choice of hardware, not a preference, so a reset leaves
+    /// them as they are. The save and the swap happen under the same lock as every other change.
+    /// </remarks>
     public AppSettings Reset()
     {
         AppSettings snapshot;
         lock (_lock)
         {
-            _current = _store.Reset();
+            var defaults = AppSettings.Default();
+            defaults.Connection = _current.Clone().Connection;
+            _store.Save(defaults);
+            _current = defaults;
             snapshot = _current.Clone();
         }
 
-        _logger.Information("Settings were reset to the defaults.");
+        _logger.Information("Settings were reset to the defaults; the port settings were kept.");
         Changed?.Invoke(snapshot);
         return snapshot;
     }
 
+    /// <summary>
+    /// Applies an edit to a copy of the settings, checks it, saves it to the file and makes it the current settings.
+    /// </summary>
+    /// <returns>A copy of the new settings.</returns>
+    /// <param name="edit">The change to make on the copy.</param>
+    /// <param name="raise">True to raise the Changed event after the save; false to stay silent.</param>
+    /// <Exceptions>
+    /// RequestValidationException when the changed settings are not valid; nothing is saved then. IOException when
+    /// the file cannot be written; the current settings stay as they were.
+    /// </Exceptions>
+    /// <remarks>
+    /// The check, the save and the swap happen under one lock, so two changes cannot mix. The Changed event is
+    /// raised after the lock is released.
+    /// </remarks>
     private AppSettings Change(Action<AppSettings> edit, bool raise = true)
     {
         AppSettings snapshot;

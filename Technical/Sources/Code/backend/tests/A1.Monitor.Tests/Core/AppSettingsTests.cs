@@ -13,6 +13,7 @@ public class AppSettingsTests
 {
     /// <summary>The defaults match the values in specs.md.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Default_HoldsTheDocumentedValues()
     {
@@ -24,9 +25,8 @@ public class AppSettingsTests
         Assert.AreEqual(50.0, settings.Temperature.High);
         Assert.AreEqual(300.0, settings.Pressure.Low);
         Assert.AreEqual(1100.0, settings.Pressure.High);
-        Assert.AreEqual(300.0, settings.CurrentLoop.LowHpa);
-        Assert.AreEqual(1100.0, settings.CurrentLoop.HighHpa);
-        Assert.AreEqual(60, settings.Display.GraphWindowMinutes);
+        Assert.AreEqual(60, settings.Display.TemperatureWindowMinutes);
+        Assert.AreEqual(60, settings.Display.PressureWindowMinutes);
         Assert.AreEqual(9600, settings.Connection.BaudRate);
         Assert.AreEqual(8, settings.Connection.DataBits);
         Assert.AreEqual(Parity.None, settings.Connection.Parity);
@@ -35,6 +35,7 @@ public class AppSettingsTests
 
     /// <summary>The defaults are valid, and each call returns a separate object.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Default_IsValidAndNotShared()
     {
@@ -48,6 +49,7 @@ public class AppSettingsTests
 
     /// <summary>The range helpers reflect the settings.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Ranges_FollowTheSettings()
     {

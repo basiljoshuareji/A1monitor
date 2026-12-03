@@ -182,6 +182,14 @@ public sealed class SerialPortDevice : ISerialDevice
         Close("disposed");
     }
 
+    /// <summary>
+    /// Converts the parity setting of the software to the type used by System.IO.Ports.
+    /// </summary>
+    /// <returns>The matching System.IO.Ports parity.</returns>
+    /// <param name="parity">The parity from the settings.</param>
+    /// <Exceptions>
+    /// ArgumentException when the value is not a known parity.
+    /// </Exceptions>
     private static PortParity MapParity(CoreParity parity)
     {
         return parity switch
@@ -195,6 +203,14 @@ public sealed class SerialPortDevice : ISerialDevice
         };
     }
 
+    /// <summary>
+    /// Converts the stop bits setting of the software to the type used by System.IO.Ports.
+    /// </summary>
+    /// <returns>The matching System.IO.Ports stop bits.</returns>
+    /// <param name="stopBits">The stop bits from the settings.</param>
+    /// <Exceptions>
+    /// ArgumentException when the value is not known stop bits.
+    /// </Exceptions>
     private static PortStopBits MapStopBits(CoreStopBits stopBits)
     {
         return stopBits switch
@@ -206,6 +222,17 @@ public sealed class SerialPortDevice : ISerialDevice
         };
     }
 
+    /// <summary>
+    /// Releases a port object that could not be opened.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="port">The port to dispose; may be null, then nothing happens.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// An error while disposing is ignored, because nothing more can be done for a port that never opened.
+    /// </remarks>
     private static void Discard(SerialPort? port)
     {
         if (port is null)
@@ -223,6 +250,20 @@ public sealed class SerialPortDevice : ISerialDevice
         }
     }
 
+    /// <summary>
+    /// Handles the DataReceived event of the port: reads the text, cuts it into lines and raises LineReceived for each line.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="sender">The serial port that raised the event.</param>
+    /// <param name="e">The event data; not used.</param>
+    /// <Exceptions>
+    /// None. A read error that means the port was lost is handled as a lost connection.
+    /// </Exceptions>
+    /// <remarks>
+    /// The event runs on a thread of the driver. The receive lock keeps the
+    /// lines in order, and LineReceived is raised while it is held, so the
+    /// handlers must be short.
+    /// </remarks>
     private void OnDataReceived(object sender, SerialDataReceivedEventArgs e)
     {
         try
@@ -248,11 +289,35 @@ public sealed class SerialPortDevice : ISerialDevice
         }
     }
 
+    /// <summary>
+    /// Handles the ErrorReceived event of the port by writing a warning to the log.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="sender">The serial port that raised the event; not used.</param>
+    /// <param name="e">The event data with the kind of error, such as parity or framing.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The connection stays open; the error is only logged.
+    /// </remarks>
     private void OnErrorReceived(object sender, SerialErrorReceivedEventArgs e)
     {
         _logger.Warning("The serial driver reported {Error}.", e.EventType);
     }
 
+    /// <summary>
+    /// Deals with a port that stopped working: logs it, closes the port and raises ConnectionLost once.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="cause">The exception that showed the loss.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// ConnectionLost is raised only when this call closed an open port, so a
+    /// loss that is seen by the reader and the writer together is reported once.
+    /// </remarks>
     private void HandleLoss(Exception cause)
     {
         _logger.Warning(cause, "The serial connection was lost.");
@@ -262,7 +327,18 @@ public sealed class SerialPortDevice : ISerialDevice
         }
     }
 
-    // Returns true when a port was open and has now been closed.
+    /// <summary>
+    /// Closes the port and releases it. Does nothing when no port is held.
+    /// </summary>
+    /// <returns>True when a port was open and has now been closed.</returns>
+    /// <param name="reason">Why the port is closed, for the log.</param>
+    /// <Exceptions>
+    /// None. An error while closing is logged at Debug level.
+    /// </Exceptions>
+    /// <remarks>
+    /// The port field is cleared under the state lock first, so only one
+    /// caller can close a given port. The event handlers are removed before closing.
+    /// </remarks>
     private bool Close(string reason)
     {
         SerialPort? port;

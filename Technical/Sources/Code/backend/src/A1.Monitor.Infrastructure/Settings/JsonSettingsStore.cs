@@ -149,6 +149,17 @@ public sealed class JsonSettingsStore : ISettingsStore
 
     private const string DefaultWarning = "The settings file could not be read, so the default settings are used.";
 
+    /// <summary>
+    /// Gives the built-in defaults for a settings file that cannot be used, and logs why.
+    /// </summary>
+    /// <returns>A load result with the defaults and the standard warning for the user.</returns>
+    /// <param name="reason">Why the file was not used, for the log.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The file is not changed. The caller holds the lock.
+    /// </remarks>
     private SettingsLoadResult UseDefaults(string reason)
     {
         _logger.Warning("{Reason} Using the defaults.", reason);

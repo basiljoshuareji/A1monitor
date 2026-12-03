@@ -21,6 +21,7 @@ public class JsonSettingsStoreTests
 
     /// <summary>Creates a fresh temporary folder for one test.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestInitialize]
     public void Setup()
     {
@@ -30,6 +31,7 @@ public class JsonSettingsStoreTests
 
     /// <summary>Deletes the temporary folder.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestCleanup]
     public void Cleanup()
     {
@@ -39,10 +41,16 @@ public class JsonSettingsStoreTests
         }
     }
 
+    /// <summary>
+    /// Makes a settings store for the temporary file path, with a logger that writes nowhere.
+    /// </summary>
+    /// <returns>The new store.</returns>
+    /// <Exceptions>None.</Exceptions>
     private JsonSettingsStore CreateStore() => new(_path, new LoggerConfiguration().CreateLogger());
 
     /// <summary>A missing file is a normal first run: defaults and no warning.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Load_MissingFile_GivesDefaultsWithoutWarning()
     {
@@ -55,6 +63,7 @@ public class JsonSettingsStoreTests
 
     /// <summary>Saved settings come back unchanged.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void SaveThenLoad_RoundTrips()
     {
@@ -65,7 +74,8 @@ public class JsonSettingsStoreTests
         settings.Temperature.High = 40.5;
         settings.Pressure.Low = 400;
         settings.Pressure.High = 900;
-        settings.Display.GraphWindowMinutes = 360;
+        settings.Display.TemperatureWindowMinutes = 30;
+        settings.Display.PressureWindowMinutes = 180;
         settings.Connection.PortName = "COM7";
         settings.Connection.BaudRate = 19200;
         settings.Connection.Parity = Parity.Even;
@@ -81,15 +91,34 @@ public class JsonSettingsStoreTests
         Assert.AreEqual(40.5, result.Settings.Temperature.High);
         Assert.AreEqual(400.0, result.Settings.Pressure.Low);
         Assert.AreEqual(900.0, result.Settings.Pressure.High);
-        Assert.AreEqual(360, result.Settings.Display.GraphWindowMinutes);
+        Assert.AreEqual(30, result.Settings.Display.TemperatureWindowMinutes);
+        Assert.AreEqual(180, result.Settings.Display.PressureWindowMinutes);
         Assert.AreEqual("COM7", result.Settings.Connection.PortName);
         Assert.AreEqual(19200, result.Settings.Connection.BaudRate);
         Assert.AreEqual(Parity.Even, result.Settings.Connection.Parity);
         Assert.AreEqual(StopBits.Two, result.Settings.Connection.StopBits);
     }
 
+    /// <summary>A file from an older version, with one graph window, still loads; both graph windows are then the default.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public void Load_FileWithTheOldGraphWindow_StillLoads()
+    {
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(_path, "{ \"acquisitionRateSeconds\": 3, \"display\": { \"graphWindowMinutes\": 180 } }");
+
+        var result = CreateStore().Load();
+
+        Assert.IsFalse(result.UsedDefaults);
+        Assert.AreEqual(3, result.Settings.AcquisitionRateSeconds);
+        Assert.AreEqual(60, result.Settings.Display.TemperatureWindowMinutes);
+        Assert.AreEqual(60, result.Settings.Display.PressureWindowMinutes);
+    }
+
     /// <summary>The file is readable JSON with camelCase names and enum text.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void SavedFile_IsHumanReadable()
     {
@@ -108,6 +137,7 @@ public class JsonSettingsStoreTests
 
     /// <summary>Saving creates the folder, leaves no temporary file, and can overwrite.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Save_CreatesFolder_AndLeavesNoTemporaryFile()
     {
@@ -124,6 +154,8 @@ public class JsonSettingsStoreTests
 
     /// <summary>Text that is not JSON gives the defaults and a warning, and does not throw.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="content">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("{ this is not json")]
     [DataRow("")]
@@ -143,6 +175,7 @@ public class JsonSettingsStoreTests
 
     /// <summary>Valid JSON with impossible values is treated like a corrupt file.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Load_InvalidValues_GivesDefaultsAndWarning()
     {
@@ -158,6 +191,7 @@ public class JsonSettingsStoreTests
 
     /// <summary>A file with only some fields keeps the defaults for the rest.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Load_PartialFile_KeepsDefaultsForMissingFields()
     {
@@ -173,6 +207,7 @@ public class JsonSettingsStoreTests
 
     /// <summary>Reset writes the defaults to the file and returns them (FR-CFG-03).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Reset_WritesTheDefaults()
     {
@@ -191,6 +226,7 @@ public class JsonSettingsStoreTests
 
     /// <summary>Bad arguments are programming errors.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void BadArguments_Throw()
     {
@@ -203,6 +239,7 @@ public class JsonSettingsStoreTests
 
     /// <summary>The default path is inside the user's application data folder.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void DefaultFilePath_IsUnderAppData()
     {

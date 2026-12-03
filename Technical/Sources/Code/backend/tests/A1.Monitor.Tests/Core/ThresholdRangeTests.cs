@@ -14,6 +14,8 @@ public class ThresholdRangeTests
 
     /// <summary>The limits themselves count as in range.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="value">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(15.0)]
     [DataRow(30.0)]
@@ -27,6 +29,7 @@ public class ThresholdRangeTests
 
     /// <summary>A value below the low limit is out of range and reported as low.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void BelowLow_IsOutOfRange()
     {
@@ -37,6 +40,7 @@ public class ThresholdRangeTests
 
     /// <summary>A value above the high limit is out of range and reported as high.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void AboveHigh_IsOutOfRange()
     {
@@ -47,6 +51,7 @@ public class ThresholdRangeTests
 
     /// <summary>A value that is not a number is never in range.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void NotANumber_IsNeverInRange()
     {

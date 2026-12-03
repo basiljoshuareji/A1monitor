@@ -1,0 +1,27 @@
+<section class="card graph-card" [attr.aria-label]="title">
+  <div class="head">
+    <h2>{{ title }}</h2>
+    <div class="zoom" role="group" [attr.aria-label]="title + ' zoom'">
+      <button type="button" (click)="zoomIn()" [disabled]="view() === null" title="Zoom in: show half of the time range with finer detail. You can also use the mouse wheel or drag the graph." aria-label="Zoom in">+</button>
+      <button type="button" (click)="zoomOut()" [disabled]="!zoomed()" [title]="zoomed() ? 'Zoom out: show twice the time range.' : 'This graph already shows the whole range.'" aria-label="Zoom out">&minus;</button>
+    </div>
+  </div>
+  @if (emptyNote() !== '') {
+    <p class="muted note" role="status">{{ emptyNote() }}</p>
+  }
+  <div class="plot">
+    <app-monitor-chart
+      [title]="title"
+      [unit]="unit"
+      [points]="points()"
+      [low]="limits()?.low ?? null"
+      [high]="limits()?.high ?? null"
+      [limitSteps]="limitSteps()"
+      [from]="view()?.from ?? 0"
+      [to]="view()?.to ?? 1"
+      [showDate]="true"
+      (viewChange)="onView($event)"
+      (zoomRequest)="onZoomRequest($event)"
+    />
+  </div>
+</section>

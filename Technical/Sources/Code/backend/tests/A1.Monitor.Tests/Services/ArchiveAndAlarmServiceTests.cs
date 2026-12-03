@@ -28,14 +28,44 @@ public class ArchiveAndAlarmServiceTests
 
     /// <summary>Creates the archive service on a fake repository.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestInitialize]
     public void Setup()
     {
         _samples = new FakeSampleRepository();
         _settings = new SettingsService(new FakeSettingsStore(), Logger);
-        _archive = new ArchiveService(_samples, _settings);
+        _archive = new ArchiveService(_samples, _settings, new FixedClock(T0.AddDays(10)));
     }
 
+    //////////////////////////////////////////////////////////////////////////
+    /// <summary>
+    /// A clock that always says the same moment, so the "end is not in the future" check does not depend on the real date.
+    /// </summary>
+    //////////////////////////////////////////////////////////////////////////
+    private sealed class FixedClock : TimeProvider
+    {
+        private readonly DateTimeOffset _now;
+
+        /// <summary>Creates the clock.</summary>
+        /// <returns>Nothing.</returns>
+        /// <param name="nowUtc">The moment that the clock reports.</param>
+        /// <Exceptions>None.</Exceptions>
+        public FixedClock(DateTime nowUtc) => _now = new DateTimeOffset(nowUtc, TimeSpan.Zero);
+
+        /// <summary>Gives the fixed moment.</summary>
+        /// <returns>The moment that was given to the constructor.</returns>
+        /// <Exceptions>None.</Exceptions>
+        public override DateTimeOffset GetUtcNow() => _now;
+    }
+
+    /// <summary>
+    /// Makes a sample that was taken some seconds after T0, with the limits 15 to 50 degrees and 300 to 1100 mbar.
+    /// </summary>
+    /// <returns>The new sample.</returns>
+    /// <param name="seconds">How many seconds after T0 the sample was taken.</param>
+    /// <param name="temperature">The temperature in degrees Celsius.</param>
+    /// <param name="temperatureOk">The stored flag that tells if the temperature was in range.</param>
+    /// <Exceptions>None.</Exceptions>
     private static Sample Make(int seconds, double temperature = 25, bool temperatureOk = true) => new()
     {
         TimestampUtc = T0.AddSeconds(seconds),
@@ -49,6 +79,12 @@ public class ArchiveAndAlarmServiceTests
         PresHigh = 1100,
     };
 
+    /// <summary>
+    /// Saves the samples in the fake sample repository, one by one.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="samples">The samples to save.</param>
+    /// <Exceptions>None.</Exceptions>
     private async Task StoreAsync(IEnumerable<Sample> samples)
     {
         foreach (var sample in samples)
@@ -59,6 +95,7 @@ public class ArchiveAndAlarmServiceTests
 
     /// <summary>A range is reduced to the point budget and reports how many samples it found.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Query_ReducesToTheBudget()
     {
@@ -74,6 +111,7 @@ public class ArchiveAndAlarmServiceTests
 
     /// <summary>Only samples inside the range are used.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Query_UsesOnlyTheRange()
     {
@@ -87,6 +125,7 @@ public class ArchiveAndAlarmServiceTests
 
     /// <summary>The user chooses: stored mode uses the stored flags, current mode uses the limits set now.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Query_StoredAndCurrentModes_ColourDifferently()
     {
@@ -101,6 +140,7 @@ public class ArchiveAndAlarmServiceTests
 
     /// <summary>Current mode follows the limits as they are when the query is made.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task CurrentMode_FollowsChangedLimits()
     {
@@ -115,6 +155,7 @@ public class ArchiveAndAlarmServiceTests
 
     /// <summary>An empty range gives an empty answer.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Query_OfAnEmptyRange_IsEmpty()
     {
@@ -126,6 +167,7 @@ public class ArchiveAndAlarmServiceTests
 
     /// <summary>A bad range or budget is refused with friendly messages.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Query_WithBadInput_IsRefused()
     {
@@ -137,28 +179,60 @@ public class ArchiveAndAlarmServiceTests
             () => _archive.QueryAsync(T0, T0.AddHours(1), 50000, ArchiveThresholdMode.Stored));
         var both = await Assert.ThrowsExactlyAsync<RequestValidationException>(
             () => _archive.QueryAsync(T0, T0, 1, ArchiveThresholdMode.Stored));
+        var tooEarly = await Assert.ThrowsExactlyAsync<RequestValidationException>(
+            () => _archive.QueryAsync(ArchiveService.EarliestStartUtc.AddMinutes(-1), T0, 100, ArchiveThresholdMode.Stored));
 
         Assert.AreEqual("The end time must be after the start time.", backwards.Errors[0]);
         StringAssert.Contains(tooFew.Errors[0], "between 10 and 20000");
         StringAssert.Contains(tooMany.Errors[0], "between 10 and 20000");
         Assert.HasCount(2, both.Errors);
+        Assert.AreEqual("The start date cannot be before 1 December 2026.", tooEarly.Errors[0]);
+    }
+
+    /// <summary>An end that is later than the current moment is refused; an end at the current moment is accepted.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task Query_EndingInTheFuture_IsRefused()
+    {
+        var now = T0.AddDays(10);
+
+        var future = await Assert.ThrowsExactlyAsync<RequestValidationException>(
+            () => _archive.QueryAsync(T0, now.AddMinutes(5), 100, ArchiveThresholdMode.Stored));
+        var accepted = await _archive.QueryAsync(T0, now, 100, ArchiveThresholdMode.Stored);
+
+        Assert.AreEqual("The end date and time cannot be in the future.", future.Errors[0]);
+        Assert.AreEqual(now, accepted.ToUtc);
+    }
+
+    /// <summary>A start exactly at 1 December 2026, local midnight, is accepted.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task Query_StartingAtTheEarliestStart_IsAccepted()
+    {
+        var result = await _archive.QueryAsync(ArchiveService.EarliestStartUtc, T0, 100, ArchiveThresholdMode.Stored);
+
+        Assert.AreEqual(ArchiveService.EarliestStartUtc, result.FromUtc);
     }
 
     /// <summary>A range with too many samples is refused instead of loaded.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Query_WithTooManyRows_IsRefused()
     {
         _samples.RangeOverride = new BigList(ArchiveService.MaxRows + 1);
 
         var error = await Assert.ThrowsExactlyAsync<RequestValidationException>(
-            () => _archive.QueryAsync(T0, T0.AddDays(30), 100, ArchiveThresholdMode.Stored));
+            () => _archive.QueryAsync(T0, T0.AddDays(5), 100, ArchiveThresholdMode.Stored));
 
         StringAssert.Contains(error.Errors[0], "too many readings");
     }
 
     /// <summary>The alarm history needs a range that ends after it starts.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task AlarmHistory_NeedsAValidRange()
     {
@@ -172,6 +246,7 @@ public class ArchiveAndAlarmServiceTests
     /// active alarms, and a new alarm shows again (FR-ALM-04).
     /// </summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Acknowledge_KeepsTheHistoryAndUpdatesTheActiveList()
     {
@@ -194,14 +269,22 @@ public class ArchiveAndAlarmServiceTests
         Assert.IsFalse(next.Acknowledged);
     }
 
+    //////////////////////////////////////////////////////////////////////////
     /// <summary>
     /// A read-only list of the given size that holds the same sample everywhere, so a test can
     /// pretend to have half a million rows without using the memory for them.
     /// </summary>
+    //////////////////////////////////////////////////////////////////////////
     private sealed class BigList : IReadOnlyList<Sample>
     {
         private readonly Sample _sample = new();
 
+        /// <summary>
+        /// Creates the list with a fixed number of entries.
+        /// </summary>
+        /// <returns>Nothing.</returns>
+        /// <param name="count">How many entries the list reports.</param>
+        /// <Exceptions>None.</Exceptions>
         public BigList(int count)
         {
             Count = count;
@@ -211,6 +294,11 @@ public class ArchiveAndAlarmServiceTests
 
         public Sample this[int index] => _sample;
 
+        /// <summary>
+        /// Walks through the list and gives the same sample for every entry.
+        /// </summary>
+        /// <returns>An enumerator that gives the sample as many times as the count.</returns>
+        /// <Exceptions>None.</Exceptions>
         public IEnumerator<Sample> GetEnumerator()
         {
             for (var i = 0; i < Count; i++)
@@ -219,6 +307,11 @@ public class ArchiveAndAlarmServiceTests
             }
         }
 
+        /// <summary>
+        /// The non-generic version of GetEnumerator, which calls the generic one.
+        /// </summary>
+        /// <returns>The same enumerator as the generic version.</returns>
+        /// <Exceptions>None.</Exceptions>
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

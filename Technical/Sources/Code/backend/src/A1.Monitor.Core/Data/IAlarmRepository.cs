@@ -42,4 +42,20 @@ public interface IAlarmRepository
     /// Any database exception when the database is not reachable.
     /// </Exceptions>
     Task<bool> AcknowledgeAsync(long id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Ends every stored alarm that still has no end time. Called once when the backend starts: the
+    /// alarm engine keeps its active alarms in memory only, so an alarm that was active when the
+    /// backend stopped (or crashed) would otherwise stay "active" in the history for ever.
+    /// </summary>
+    /// <returns>How many alarms were ended.</returns>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <Exceptions>
+    /// Any database exception when the database is not reachable.
+    /// </Exceptions>
+    /// <remarks>
+    /// The end time is the time of the last stored sample, because that is the last moment that the
+    /// backend is known to have been running; it is never earlier than the alarm's start.
+    /// </remarks>
+    Task<int> CloseOpenAsync(CancellationToken cancellationToken = default);
 }

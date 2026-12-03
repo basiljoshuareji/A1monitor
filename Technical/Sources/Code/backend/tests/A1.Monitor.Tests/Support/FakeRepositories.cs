@@ -72,6 +72,12 @@ internal sealed class FakeSampleRepository : ISampleRepository
         }
     }
 
+    /// <summary>
+    /// Acts like the database at the start of every call: it fails when Fail is set and waits until cancelled when Hang is set.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="cancellationToken">The token that ends the wait when Hang is set.</param>
+    /// <Exceptions>InvalidOperationException when Fail is set. OperationCanceledException when Hang is set and the token is cancelled.</Exceptions>
     private async Task Gate(CancellationToken cancellationToken)
     {
         if (Fail)
@@ -155,6 +161,21 @@ internal sealed class FakeAlarmRepository : IAlarmRepository
     }
 
     /// <inheritdoc />
+    public Task<int> CloseOpenAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var open = _rows.Where(r => r.EndUtc is null).ToList();
+            foreach (var row in open)
+            {
+                row.EndUtc = row.StartUtc;
+            }
+
+            return Task.FromResult(open.Count);
+        }
+    }
+
+    /// <inheritdoc />
     public Task<bool> AcknowledgeAsync(long id, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -170,6 +191,12 @@ internal sealed class FakeAlarmRepository : IAlarmRepository
         }
     }
 
+    /// <summary>
+    /// Makes a copy of an alarm, so a test cannot change the stored row by accident.
+    /// </summary>
+    /// <returns>The new alarm with the same values.</returns>
+    /// <param name="a">The alarm to copy.</param>
+    /// <Exceptions>None.</Exceptions>
     private static AlarmEvent Copy(AlarmEvent a) => new()
     {
         Id = a.Id,

@@ -12,6 +12,7 @@ public class SettingsValidatorTests
 {
     /// <summary>The default settings pass.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Defaults_AreValid()
     {
@@ -20,6 +21,9 @@ public class SettingsValidatorTests
 
     /// <summary>Only 1 to 5 seconds are accepted for the acquisition rate.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="seconds">A test input; see the DataRow attributes.</param>
+    /// <param name="expectedValid">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(1, true)]
     [DataRow(3, true)]
@@ -34,6 +38,9 @@ public class SettingsValidatorTests
 
     /// <summary>A low limit that is not below the high limit is refused with a plain message.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="low">A test input; see the DataRow attributes.</param>
+    /// <param name="high">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(40.0, 20.0)]
     [DataRow(30.0, 30.0)]
@@ -47,6 +54,9 @@ public class SettingsValidatorTests
 
     /// <summary>Limits outside the sensor range are refused.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="low">A test input; see the DataRow attributes.</param>
+    /// <param name="high">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(-60.0, 40.0)]
     [DataRow(10.0, 151.0)]
@@ -57,6 +67,10 @@ public class SettingsValidatorTests
 
     /// <summary>Pressure limits follow the same rules with the BMP280 range.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="low">A test input; see the DataRow attributes.</param>
+    /// <param name="high">A test input; see the DataRow attributes.</param>
+    /// <param name="expectedValid">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(300.0, 1100.0, true)]
     [DataRow(400.0, 900.0, true)]
@@ -70,6 +84,7 @@ public class SettingsValidatorTests
 
     /// <summary>A value that is not a real number is refused.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void NotANumber_IsRefused()
     {
@@ -80,6 +95,7 @@ public class SettingsValidatorTests
 
     /// <summary>Manual Simulation values are checked against the sensor range.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void SimulationInput_MustBeInsideTheSensorRange()
     {
@@ -89,24 +105,34 @@ public class SettingsValidatorTests
         Assert.IsFalse(SettingsValidator.ValidateSimulationPressure(50).IsValid);
     }
 
-    /// <summary>The graph window must be 1, 6 or 12 hours.</summary>
+    /// <summary>Each graph window must be 30 minutes, 1 hour or 3 hours.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="minutes">A test input; see the DataRow attributes.</param>
+    /// <param name="expectedValid">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
+    [DataRow(30, true)]
     [DataRow(60, true)]
-    [DataRow(360, true)]
-    [DataRow(720, true)]
+    [DataRow(180, true)]
     [DataRow(90, false)]
+    [DataRow(120, false)]
     [DataRow(0, false)]
+    [DataRow(360, false)]
+    [DataRow(720, false)]
     public void GraphWindow_MustBeOneOfTheOptions(int minutes, bool expectedValid)
     {
-        var settings = AppSettings.Default();
-        settings.Display.GraphWindowMinutes = minutes;
+        var temperature = AppSettings.Default();
+        temperature.Display.TemperatureWindowMinutes = minutes;
+        var pressure = AppSettings.Default();
+        pressure.Display.PressureWindowMinutes = minutes;
 
-        Assert.AreEqual(expectedValid, SettingsValidator.Validate(settings).IsValid);
+        Assert.AreEqual(expectedValid, SettingsValidator.Validate(temperature).IsValid);
+        Assert.AreEqual(expectedValid, SettingsValidator.Validate(pressure).IsValid);
     }
 
     /// <summary>Bad serial parameters are refused.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void SerialParameters_AreChecked()
     {
@@ -121,6 +147,10 @@ public class SettingsValidatorTests
 
     /// <summary>The serial parameters are checked on their own, and an empty port name is allowed here.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="baud">A test input; see the DataRow attributes.</param>
+    /// <param name="dataBits">A test input; see the DataRow attributes.</param>
+    /// <param name="expectedValid">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(9600, 8, true)]
     [DataRow(115200, 7, true)]
@@ -137,26 +167,16 @@ public class SettingsValidatorTests
 
     /// <summary>A null connection is a programming error.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void NullConnection_Throws()
     {
         Assert.ThrowsExactly<ArgumentNullException>(() => SettingsValidator.ValidateConnection(null!));
     }
 
-    /// <summary>The 4-20 mA range must have its low pressure below its high pressure.</summary>
-    /// <returns>Nothing.</returns>
-    [TestMethod]
-    public void CurrentLoopRange_LowMustBeBelowHigh()
-    {
-        var settings = AppSettings.Default();
-        settings.CurrentLoop.LowHpa = 900;
-        settings.CurrentLoop.HighHpa = 400;
-
-        Assert.IsFalse(SettingsValidator.Validate(settings).IsValid);
-    }
-
     /// <summary>Several problems are all reported together.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void SeveralProblems_AreAllListed()
     {
@@ -164,7 +184,7 @@ public class SettingsValidatorTests
         settings.AcquisitionRateSeconds = 99;
         settings.Temperature.Low = 60;
         settings.Temperature.High = 20;
-        settings.Display.GraphWindowMinutes = 7;
+        settings.Display.TemperatureWindowMinutes = 7;
 
         var result = SettingsValidator.Validate(settings);
 
@@ -173,6 +193,7 @@ public class SettingsValidatorTests
 
     /// <summary>A null settings object is a programming error.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void NullSettings_Throws()
     {

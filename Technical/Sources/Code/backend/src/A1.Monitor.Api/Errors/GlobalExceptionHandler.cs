@@ -70,6 +70,16 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         return true;
     }
 
+    /// <summary>
+    /// Chooses the status code, title and friendly text for an exception.
+    /// </summary>
+    /// <returns>The problem-details object to send; never null.</returns>
+    /// <param name="exception">The exception that was thrown.</param>
+    /// <Exceptions>None.</Exceptions>
+    /// <remarks>
+    /// Only the messages of validation and device exceptions are passed on. For
+    /// every other exception the text is fixed, so no internal detail leaks.
+    /// </remarks>
     private static ProblemDetails Map(Exception exception)
     {
         switch (exception)
@@ -100,6 +110,14 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         }
     }
 
+    /// <summary>
+    /// Builds a problem-details object from a status, a title and a detail text.
+    /// </summary>
+    /// <returns>The new problem-details object.</returns>
+    /// <param name="status">The HTTP status code.</param>
+    /// <param name="title">The short title.</param>
+    /// <param name="detail">The friendly explanation for the user.</param>
+    /// <Exceptions>None.</Exceptions>
     private static ProblemDetails Create(int status, string title, string detail)
     {
         return new ProblemDetails { Status = status, Title = title, Detail = detail };

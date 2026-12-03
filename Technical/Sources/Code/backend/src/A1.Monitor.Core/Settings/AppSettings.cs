@@ -31,8 +31,6 @@ public class AppSettings
     /// <summary>Pressure limits in mbar.</summary>
     public ThresholdSettings Pressure { get; set; } = new() { Low = 300.0, High = 1100.0 };
 
-    /// <summary>The pressure range that maps to 4-20 mA.</summary>
-    public CurrentLoopSettings CurrentLoop { get; set; } = new();
 
     /// <summary>Display options.</summary>
     public DisplaySettings Display { get; set; } = new();
@@ -70,8 +68,11 @@ public class AppSettings
             AcquisitionRateSeconds = AcquisitionRateSeconds,
             Temperature = new ThresholdSettings { Low = Temperature.Low, High = Temperature.High },
             Pressure = new ThresholdSettings { Low = Pressure.Low, High = Pressure.High },
-            CurrentLoop = new CurrentLoopSettings { LowHpa = CurrentLoop.LowHpa, HighHpa = CurrentLoop.HighHpa },
-            Display = new DisplaySettings { GraphWindowMinutes = Display.GraphWindowMinutes },
+            Display = new DisplaySettings
+            {
+                TemperatureWindowMinutes = Display.TemperatureWindowMinutes,
+                PressureWindowMinutes = Display.PressureWindowMinutes,
+            },
         };
     }
 
@@ -136,30 +137,14 @@ public class ThresholdSettings
 
 //////////////////////////////////////////////////////////////////////////
 /// <summary>
-/// The pressure range that maps linearly to 4-20 mA.
-/// </summary>
-/// <remarks>
-/// A setting rather than a constant because the firmware range is still
-/// provisional. Default 300 mbar = 4 mA and 1100 mbar = 20 mA. The names
-/// say Hpa because mbar and hPa are the same value.
-/// </remarks>
-//////////////////////////////////////////////////////////////////////////
-public class CurrentLoopSettings
-{
-    /// <summary>The pressure that gives 4 mA.</summary>
-    public double LowHpa { get; set; } = 300.0;
-
-    /// <summary>The pressure that gives 20 mA.</summary>
-    public double HighHpa { get; set; } = 1100.0;
-}
-
-//////////////////////////////////////////////////////////////////////////
-/// <summary>
 /// Display options that are remembered between sessions.
 /// </summary>
 //////////////////////////////////////////////////////////////////////////
 public class DisplaySettings
 {
-    /// <summary>Live graph window in minutes: 60, 360 or 720.</summary>
-    public int GraphWindowMinutes { get; set; } = 60;
+    /// <summary>Window of the live temperature graph in minutes: 30, 60 or 180.</summary>
+    public int TemperatureWindowMinutes { get; set; } = 60;
+
+    /// <summary>Window of the live pressure graph in minutes: 30, 60 or 180.</summary>
+    public int PressureWindowMinutes { get; set; } = 60;
 }

@@ -3,9 +3,10 @@ import { DataZoomInsideComponent, GridComponent, MarkLineComponent, TooltipCompo
 import * as echarts from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterNextRender, effect, input, output, viewChild } from '@angular/core';
+import { LimitStep } from '../../core/archive-points';
 import { DisplayPoint } from '../../core/decimate';
 import { splitByFlag } from '../../core/split-series';
-import { ViewRange } from '../../core/zoom';
+import { ViewRange, inRightEdgeZone, timeAtPixel } from '../../core/zoom';
 
 echarts.use([LineChart, GridComponent, TooltipComponent, MarkLineComponent, DataZoomInsideComponent, CanvasRenderer]);
 
@@ -14,10 +15,18 @@ const wheelSensitivity = 0.002;
 /** The largest wheel delta that counts in one animation frame, so a huge jump cannot zoom to the limit at once. */
 const wheelMaximum = 600;
 
+/** The space left of the plot (the axis labels) and right of the plot, in pixels. */
+const gridLeft = 58;
+const gridRight = 24;
+/** The last part of the plot width that counts as the right edge, where the wheel stays live. */
+const rightEdgeFraction = 0.1;
+
 /** A zoom asked for with the mouse wheel. */
 export interface ZoomRequest {
-  /** The time under the cursor, in milliseconds since 1970; it stays in place while zooming. */
+  /** The time under the cursor, in milliseconds since 1970; it stays in place while zooming around it. */
   anchorMs: number;
+  /** True when the cursor is at the right edge of the graph (where the newest data is). */
+  atRightEdge: boolean;
   /** Below 1 zooms in, above 1 zooms out. */
   factor: number;
 }
@@ -32,10 +41,11 @@ export interface ZoomRequest {
 /// backend decided; this component never compares a value with a limit. The points are split into
 /// a green series and a red series (ECharts cannot colour a line by a flag), and each segment
 /// takes the colour of its end point. Threshold lines are drawn
-/// in a neutral colour because green and red are reserved for in range and out of range. Dragging
+/// (as two plain dashed lines, or as dashed steps when the limits of the time of storing changed
+/// inside the archive range) in a neutral colour because green and red are reserved for in range and out of range. Dragging
 /// pans the time axis and reports the new range through viewChange. The mouse wheel is handled
 /// here, not by ECharts (which cannot zoom out past the range it shows): a turn up or down is
-/// reported through zoomRequest with the time under the cursor and a symmetric factor, and the
+/// reported through zoomRequest with a symmetric factor, the time under the cursor and whether the cursor is at the right edge, anywhere in the box, and the
 /// page does not scroll over a graph. The parent reduces the data again for the new range, which
 /// gives finer time detail when zoomed in (FR-GRF-06). Hovering shows the exact value and time (FR-GRF-07). The chart resizes with its
 /// box and is released when the component is destroyed.
@@ -64,8 +74,12 @@ export class MonitorChartComponent implements OnDestroy {
   readonly points = input.required<DisplayPoint[]>();
   readonly low = input<number | null>(null);
   readonly high = input<number | null>(null);
+  /** The limits as steps, for the case that they changed inside the range; when given, they are drawn instead of low and high. */
+  readonly limitSteps = input<LimitStep[] | null>(null);
   readonly from = input.required<number>();
   readonly to = input.required<number>();
+  /** True when the tooltip also shows the date (the archive covers days, the live graphs hours). */
+  readonly showDate = input(false);
   /** The range after the user dragged (panned) the graph. */
   readonly viewChange = output<ViewRange>();
   /** A mouse wheel turn: the time under the cursor and the zoom factor (below 1 in, above 1 out). */
@@ -97,8 +111,10 @@ export class MonitorChartComponent implements OnDestroy {
       this.points();
       this.low();
       this.high();
+      this.limitSteps();
       this.from();
       this.to();
+      this.showDate();
       this.draw();
     });
   }
@@ -115,7 +131,7 @@ export class MonitorChartComponent implements OnDestroy {
     if (this.wheelFrame !== null) {
       cancelAnimationFrame(this.wheelFrame);
     }
-    this.host().nativeElement.removeEventListener('wheel', this.onWheel);
+    this.host().nativeElement.removeEventListener('wheel', this.onWheel, { capture: true });
     this.observer?.disconnect();
     this.chart?.dispose();
     this.chart = null;
@@ -148,7 +164,7 @@ export class MonitorChartComponent implements OnDestroy {
   }
 
   /// <summary>
-  /// Reports the collected wheel turn as a zoom request around the time under the cursor.
+  /// Reports the collected wheel turn as a zoom request, with whether the cursor is at the right edge.
   /// </summary>
   /// <returns>Nothing. Does nothing when the turn added up to zero or the chart is gone.</returns>
   /// <Exceptions>None.</Exceptions>
@@ -159,14 +175,13 @@ export class MonitorChartComponent implements OnDestroy {
     if (this.chart === null || delta === 0) {
       return;
     }
-    // With only the X axis named, ECharts takes one pixel position and returns one time value.
-    const converted = this.chart.convertFromPixel({ xAxisIndex: 0 }, this.wheelX);
-    const anchorMs = Array.isArray(converted) ? Number(converted[0]) : Number(converted);
-    if (!Number.isFinite(anchorMs)) {
-      return;
-    }
+    // Works from the pixel position alone, so a turn counts anywhere in the box (plot, axis
+    // labels and margins), not only over the plot area.
+    const width = this.host().nativeElement.clientWidth;
+    const atRightEdge = inRightEdgeZone(this.wheelX, width, gridLeft, gridRight, rightEdgeFraction);
+    const anchorMs = timeAtPixel(this.wheelX, width, gridLeft, gridRight, { from: this.from(), to: this.to() });
     const factor = Math.exp(Math.max(-wheelMaximum, Math.min(wheelMaximum, delta)) * wheelSensitivity);
-    this.zoomRequest.emit({ anchorMs, factor });
+    this.zoomRequest.emit({ anchorMs, atRightEdge, factor });
   }
 
   /// <summary>
@@ -178,8 +193,10 @@ export class MonitorChartComponent implements OnDestroy {
     const element = this.host().nativeElement;
     this.chart = echarts.init(element);
     this.chart.on('datazoom', () => this.onZoom());
-    // Not passive, because preventDefault stops the page from scrolling over a graph.
-    element.addEventListener('wheel', this.onWheel, { passive: false });
+    // Not passive, because preventDefault stops the page from scrolling over a graph. Listening in
+    // the capture phase means the turn is seen before ECharts, which stops wheel events over the
+    // plot area, so it counts anywhere in the box.
+    element.addEventListener('wheel', this.onWheel, { passive: false, capture: true });
     // The resize is done in the next animation frame; resizing inside the observer callback makes
     // the browser report "ResizeObserver loop completed with undelivered notifications".
     this.observer = new ResizeObserver(() => requestAnimationFrame(() => this.chart?.resize()));
@@ -224,33 +241,48 @@ export class MonitorChartComponent implements OnDestroy {
     const unit = this.unit();
     const low = this.low();
     const high = this.high();
+    const steps = this.limitSteps() ?? [];
+    const showDate = this.showDate();
 
     const values = this.points().map((p) => p.value).filter((v) => Number.isFinite(v));
-    const lowest = Math.min(...values, ...(low === null ? [] : [low]));
-    const highest = Math.max(...values, ...(high === null ? [] : [high]));
+    const lowest = Math.min(...values, ...(low === null ? [] : [low]), ...steps.map((s) => s.low));
+    const highest = Math.max(...values, ...(high === null ? [] : [high]), ...steps.map((s) => s.high));
     const hasRange = Number.isFinite(lowest) && Number.isFinite(highest);
     const pad = hasRange ? (highest - lowest || 1) * 0.12 : 0;
 
     const { inRange, outOfRange } = splitByFlag(this.points());
-    const limitLine = (value: number | null, label: string) =>
-      value === null ? [] : [{ yAxis: value, label: { formatter: `${label} ${value}`, color: muted, position: 'insideEndTop' as const } }];
+    // A limit is only a dashed line; it has no text, so the graph stays calm.
+    const limitLine = (value: number | null) => (value === null ? [] : [{ yAxis: value, label: { show: false } }]);
+    // Limits that changed inside the range are dashed steps that run on to the right edge of the graph.
+    const stepLine = (name: string, pick: (s: LimitStep) => number): object => {
+      const data: number[][] = steps.map((s) => [s.time, pick(s)]);
+      const last = steps[steps.length - 1];
+      if (last !== undefined && this.to() > last.time) {
+        data.push([this.to(), pick(last)]);
+      }
+      return { type: 'line', name, step: 'end', silent: true, showSymbol: false, lineStyle: { type: 'dashed', color: muted, width: 1 }, itemStyle: { color: muted }, data };
+    };
 
     this.ignoreZoomUntil = Date.now() + 250;
     this.chart.setOption(
       {
         animation: false,
-        grid: { left: 58, right: 24, top: 18, bottom: 32 },
+        grid: { left: gridLeft, right: gridRight, top: 18, bottom: 32 },
         tooltip: {
           trigger: 'axis',
           formatter: (params: unknown) => {
             // The green and the red series each have a point at this time; show the one that holds the value.
-            const item = (params as { data: [number, number | null, number] }[]).find((p) => p.data && p.data[1] !== null);
+            // The dashed limit lines are series too; they are never the value.
+            const item = (params as { seriesName: string; data: [number, number | null, number] }[]).find(
+              (p) => (p.seriesName === 'In range' || p.seriesName === 'Out of range') && p.data && p.data[1] !== null,
+            );
             if (!item || item.data[1] === null) {
               return '';
             }
             const time = new Date(item.data[0]);
             const two = (n: number) => String(n).padStart(2, '0');
-            const when = `${two(time.getHours())}:${two(time.getMinutes())}:${two(time.getSeconds())}`;
+            const clock = `${two(time.getHours())}:${two(time.getMinutes())}:${two(time.getSeconds())}`;
+            const when = showDate ? `${time.getFullYear()}-${two(time.getMonth() + 1)}-${two(time.getDate())} ${clock}` : clock;
             const state = item.data[2] === 1 ? `<span style="color:${ok}">in range</span>` : `<span style="color:${bad}">out of range</span>`;
             return `${when}<br/><strong>${item.data[1].toFixed(2)} ${unit}</strong> (${state})`;
           },
@@ -279,9 +311,10 @@ export class MonitorChartComponent implements OnDestroy {
               silent: true,
               symbol: 'none',
               lineStyle: { type: 'dashed', color: muted, width: 1 },
-              data: [...limitLine(low, 'Low limit'), ...limitLine(high, 'High limit')],
+              data: steps.length > 0 ? [] : [...limitLine(low), ...limitLine(high)],
             },
           },
+          ...(steps.length > 0 ? [stepLine('Low limit', (s) => s.low), stepLine('High limit', (s) => s.high)] : []),
         ],
       },
       { notMerge: false, replaceMerge: ['series'] },

@@ -16,6 +16,7 @@ public class CliProtocolFormatTests
 
     /// <summary>The mode commands match the CLI document.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Mode_Commands()
     {
@@ -26,6 +27,7 @@ public class CliProtocolFormatTests
 
     /// <summary>Only Runtime and Simulation can be set, so a calibration command can never be built.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void UnknownMode_IsRefused()
     {
@@ -35,6 +37,7 @@ public class CliProtocolFormatTests
 
     /// <summary>Get commands always carry a unit, so the device's unit setting does not matter.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Get_Commands_CarryAUnit()
     {
@@ -45,6 +48,7 @@ public class CliProtocolFormatTests
 
     /// <summary>Set commands carry the value and the unit.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Set_Commands_CarryValueAndUnit()
     {
@@ -54,6 +58,9 @@ public class CliProtocolFormatTests
 
     /// <summary>Numbers are short, signed and rounded to six decimals.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="value">A test input; see the DataRow attributes.</param>
+    /// <param name="expected">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(23.0, "23")]
     [DataRow(23.5, "23.5")]
@@ -67,6 +74,7 @@ public class CliProtocolFormatTests
 
     /// <summary>A regional setting with a decimal comma must not change the command.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Numbers_IgnoreTheRegionalSetting()
     {
@@ -85,6 +93,7 @@ public class CliProtocolFormatTests
 
     /// <summary>A value that is not a real number can never be sent.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void NotANumber_IsRefused()
     {
@@ -94,6 +103,7 @@ public class CliProtocolFormatTests
 
     /// <summary>Unit and buzzer commands match the CLI document.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Unit_And_Buzzer_Commands()
     {
@@ -107,6 +117,7 @@ public class CliProtocolFormatTests
 
     /// <summary>An unknown unit value is refused.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void UnknownUnit_IsRefused()
     {
@@ -116,6 +127,7 @@ public class CliProtocolFormatTests
 
     /// <summary>No built command ever contains a line break, so a second command cannot be smuggled in.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void BuiltCommands_NeverContainLineBreaks()
     {

@@ -16,6 +16,18 @@ public class SampleDownsamplerTests
     private static readonly ThresholdRange CurrentTemperature = new(15, 50);
     private static readonly ThresholdRange CurrentPressure = new(300, 1100);
 
+    /// <summary>
+    /// Makes a sample that was taken some seconds after T0. The pressure limits are 300 and 1100.
+    /// </summary>
+    /// <returns>The new sample.</returns>
+    /// <param name="seconds">How many seconds after T0 the sample was taken.</param>
+    /// <param name="temperature">The temperature in degrees Celsius.</param>
+    /// <param name="pressure">The pressure in mbar.</param>
+    /// <param name="temperatureOk">The stored flag that tells if the temperature was in range.</param>
+    /// <param name="pressureOk">The stored flag that tells if the pressure was in range.</param>
+    /// <param name="tempLow">The low temperature limit stored on the sample.</param>
+    /// <param name="tempHigh">The high temperature limit stored on the sample.</param>
+    /// <Exceptions>None.</Exceptions>
     private static Sample Make(int seconds, double temperature = 25, double pressure = 650, bool temperatureOk = true, bool pressureOk = true, double tempLow = 15, double tempHigh = 50)
     {
         return new Sample
@@ -32,6 +44,14 @@ public class SampleDownsamplerTests
         };
     }
 
+    /// <summary>
+    /// Reduces the samples to points with the current limits of 15 to 50 degrees and 300 to 1100 mbar.
+    /// </summary>
+    /// <returns>The points of the archive graph.</returns>
+    /// <param name="samples">The samples to reduce.</param>
+    /// <param name="maxPoints">The most points that may come back.</param>
+    /// <param name="mode">Tells if the colour uses the stored flags or the current limits.</param>
+    /// <Exceptions>ArgumentNullException when samples is null. ArgumentOutOfRangeException when maxPoints is below 1.</Exceptions>
     private static IReadOnlyList<ArchivePoint> Run(IReadOnlyList<Sample> samples, int maxPoints, ArchiveThresholdMode mode = ArchiveThresholdMode.Stored)
     {
         return SampleDownsampler.Downsample(samples, maxPoints, mode, CurrentTemperature, CurrentPressure);
@@ -39,6 +59,7 @@ public class SampleDownsamplerTests
 
     /// <summary>No samples give no points.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void NoSamples_GiveNoPoints()
     {
@@ -47,6 +68,7 @@ public class SampleDownsamplerTests
 
     /// <summary>Within the budget every sample is one point with equal minimum, average and maximum.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void WithinTheBudget_EverySampleIsAPoint()
     {
@@ -64,6 +86,9 @@ public class SampleDownsamplerTests
 
     /// <summary>Over the budget, the points stay within the budget and cover all samples.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="sampleCount">A test input; see the DataRow attributes.</param>
+    /// <param name="maxPoints">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(1000, 100)]
     [DataRow(86400, 5000)]
@@ -85,6 +110,7 @@ public class SampleDownsamplerTests
 
     /// <summary>A short spike is kept as the bucket's maximum, so it stays visible after reduction.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void ASpike_StaysVisible()
     {
@@ -98,6 +124,7 @@ public class SampleDownsamplerTests
 
     /// <summary>The average of a bucket is the mean of its samples.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void BucketAverage_IsTheMean()
     {
@@ -111,6 +138,7 @@ public class SampleDownsamplerTests
 
     /// <summary>A gap in the data stays a gap: no bucket reaches across it.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void AGap_IsNotBridged()
     {
@@ -127,6 +155,7 @@ public class SampleDownsamplerTests
 
     /// <summary>Stored mode: a bucket is red if any sample in it was out of range when it was stored.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void StoredMode_IsRedWhenAnyStoredFlagIsFalse()
     {
@@ -140,6 +169,7 @@ public class SampleDownsamplerTests
 
     /// <summary>Stored mode: the limits of the point are the ones stored with its first sample.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void StoredMode_UsesTheStoredLimits()
     {
@@ -155,6 +185,7 @@ public class SampleDownsamplerTests
 
     /// <summary>Current mode: colour and limits come from the limits set now, not the stored flags.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void CurrentMode_UsesTheCurrentLimits()
     {
@@ -175,6 +206,7 @@ public class SampleDownsamplerTests
 
     /// <summary>Current mode checks a bucket's minimum and maximum, so one bad sample makes the bucket red.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void CurrentMode_ChecksMinimumAndMaximumOfABucket()
     {
@@ -187,6 +219,7 @@ public class SampleDownsamplerTests
 
     /// <summary>Zooming in (a shorter range with the same budget) gives finer detail.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void ZoomingIn_GivesFinerDetail()
     {
@@ -203,6 +236,7 @@ public class SampleDownsamplerTests
 
     /// <summary>Bad arguments are refused.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void BadArguments_Throw()
     {

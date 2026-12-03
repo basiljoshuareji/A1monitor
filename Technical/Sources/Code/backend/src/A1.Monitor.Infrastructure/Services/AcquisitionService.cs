@@ -26,6 +26,9 @@ namespace A1.Monitor.Infrastructure.Services;
 /// few seconds. A bad or missing reading is logged, counted and skipped
 /// (FR-ACQ-05); after several in a row the user is told once. When the
 /// connection closes, open alarms are closed. No exception ends the loop.
+/// While the user's manual Simulation values are held (FR-SIM-01), the live
+/// view and the alarms use those values, and the saved row keeps the values
+/// the device reported.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
 public sealed class AcquisitionService : BackgroundService
@@ -116,17 +119,31 @@ public sealed class AcquisitionService : BackgroundService
         var (temperature, pressure) = await _session.ReadValuesAsync(cancellationToken);
         var now = _time.GetUtcNow().UtcDateTime;
         var settings = _settings.Current;
+        var mode = _session.Status.Mode;
 
-        var sample = SampleBuilder.Build(now, temperature, pressure, _session.Status.Mode, settings);
-        var changes = _alarmEngine.Evaluate(now, temperature, pressure, settings.TemperatureRange(), settings.PressureRange());
-        _liveState.Update(sample, _alarmEngine.ActiveAlarms);
+        // The row that is saved always holds what the device reported. While the user's manual values are held
+        // (Simulation mode), the live view and the alarms use those values instead (FR-SIM-01).
+        var sample = SampleBuilder.Build(now, temperature, pressure, mode, settings);
+        var held = _session.HeldSimulation;
+        var live = sample;
+        var shownTemperature = temperature;
+        var shownPressure = pressure;
+        if (held is not null)
+        {
+            shownTemperature = held.Temperature;
+            shownPressure = held.Pressure;
+            live = SampleBuilder.Build(now, shownTemperature, shownPressure, mode, settings);
+        }
+
+        var changes = _alarmEngine.Evaluate(now, shownTemperature, shownPressure, settings.TemperatureRange(), settings.PressureRange());
+        _liveState.Update(live, _alarmEngine.ActiveAlarms);
 
         foreach (var change in changes)
         {
             await SaveAsync(token => _alarms.SaveAsync(change.Alarm, token), "alarm");
         }
 
-        await _notifier.SampleAsync(sample);
+        await _notifier.SampleAsync(live);
         foreach (var change in changes)
         {
             _logger.Information(
@@ -263,7 +280,20 @@ public sealed class AcquisitionService : BackgroundService
         }
     }
 
-    // Saves with a short timeout. A failure never reaches the caller (FR-DAT-05).
+    /// <summary>
+    /// Runs a database save with a short timeout. A failure never reaches the caller (FR-DAT-05).
+    /// </summary>
+    /// <returns>A task that finishes when the save is done, failed or skipped.</returns>
+    /// <param name="save">The save to run; it receives a token that is cancelled after the database timeout.</param>
+    /// <param name="what">The name of the data, such as "sample", used in the log message.</param>
+    /// <Exceptions>
+    /// None; every failure is caught and logged.
+    /// </Exceptions>
+    /// <remarks>
+    /// While the database is marked unavailable, the save is skipped until the
+    /// retry time has passed. The first failure sets the state and sends one
+    /// notice; the first success after that sends a notice that the database is back.
+    /// </remarks>
     private async Task SaveAsync(Func<CancellationToken, Task> save, string what)
     {
         var now = _time.GetUtcNow();
@@ -300,6 +330,15 @@ public sealed class AcquisitionService : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Sends a notice to the browsers and ignores a failure to send it.
+    /// </summary>
+    /// <returns>A task that finishes when the notice is sent or has failed.</returns>
+    /// <param name="level">How serious the notice is.</param>
+    /// <param name="message">The friendly text shown to the user.</param>
+    /// <Exceptions>
+    /// None; a failure is logged as a warning.
+    /// </Exceptions>
     private async Task SafeNoticeAsync(NoticeLevel level, string message)
     {
         try

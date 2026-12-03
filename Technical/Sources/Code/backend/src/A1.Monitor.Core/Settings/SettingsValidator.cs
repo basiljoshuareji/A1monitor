@@ -9,15 +9,15 @@ namespace A1.Monitor.Core.Settings;
 /// </summary>
 /// <remarks>
 /// Rules: values are real numbers, inside the sensor range, low is less
-/// than high, the acquisition rate is 1 to 5 seconds, the graph window is
-/// 1 h, 6 h or 12 h. The UI checks first and the backend checks again
+/// than high, the acquisition rate is 1 to 5 seconds, each graph window is
+/// 30 min, 1 h or 3 h. The UI checks first and the backend checks again
 /// (NFR-REL-03). Messages are plain words for the user.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
 public static class SettingsValidator
 {
-    /// <summary>The allowed live graph windows in minutes (1 h, 6 h, 12 h).</summary>
-    public static readonly IReadOnlyList<int> AllowedWindowMinutes = new[] { 60, 360, 720 };
+    /// <summary>The allowed live graph windows in minutes (30 min, 1 h, 3 h).</summary>
+    public static readonly IReadOnlyList<int> AllowedWindowMinutes = new[] { 30, 60, 180 };
 
     /// <summary>
     /// Checks a complete settings object.
@@ -35,11 +35,15 @@ public static class SettingsValidator
         ValidateRate(settings.AcquisitionRateSeconds, result);
         ValidateTemperature(settings.Temperature.Low, settings.Temperature.High, result);
         ValidatePressure(settings.Pressure.Low, settings.Pressure.High, result);
-        ValidateCurrentLoop(settings.CurrentLoop.LowHpa, settings.CurrentLoop.HighHpa, result);
 
-        if (!AllowedWindowMinutes.Contains(settings.Display.GraphWindowMinutes))
+        if (!AllowedWindowMinutes.Contains(settings.Display.TemperatureWindowMinutes))
         {
-            result.Add("The graph window must be 1 hour, 6 hours or 12 hours.");
+            result.Add("The temperature graph window must be 30 minutes, 1 hour or 3 hours.");
+        }
+
+        if (!AllowedWindowMinutes.Contains(settings.Display.PressureWindowMinutes))
+        {
+            result.Add("The pressure graph window must be 30 minutes, 1 hour or 3 hours.");
         }
 
         foreach (var error in ValidateConnection(settings.Connection).Errors)
@@ -157,6 +161,15 @@ public static class SettingsValidator
         return result;
     }
 
+    /// <summary>
+    /// Adds an error when the acquisition rate is outside the allowed range.
+    /// </summary>
+    /// <returns>Nothing. A problem is added to the result.</returns>
+    /// <param name="seconds">The polling interval in seconds.</param>
+    /// <param name="result">The result that collects the errors.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
     private static void ValidateRate(int seconds, SettingsValidationResult result)
     {
         if (seconds < SensorLimits.RateMinSeconds || seconds > SensorLimits.RateMaxSeconds)
@@ -165,28 +178,54 @@ public static class SettingsValidator
         }
     }
 
+    /// <summary>
+    /// Adds errors when the temperature limits are not valid.
+    /// </summary>
+    /// <returns>Nothing. Problems are added to the result.</returns>
+    /// <param name="low">The low limit in degrees Celsius.</param>
+    /// <param name="high">The high limit in degrees Celsius.</param>
+    /// <param name="result">The result that collects the errors.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
     private static void ValidateTemperature(double low, double high, SettingsValidationResult result)
     {
         CheckLimits("temperature", low, high, SensorLimits.TemperatureMinC, SensorLimits.TemperatureMaxC, "°C", result);
     }
 
+    /// <summary>
+    /// Adds errors when the pressure limits are not valid.
+    /// </summary>
+    /// <returns>Nothing. Problems are added to the result.</returns>
+    /// <param name="low">The low limit in mbar.</param>
+    /// <param name="high">The high limit in mbar.</param>
+    /// <param name="result">The result that collects the errors.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
     private static void ValidatePressure(double low, double high, SettingsValidationResult result)
     {
         CheckLimits("pressure", low, high, SensorLimits.PressureMinHpa, SensorLimits.PressureMaxHpa, "mbar", result);
     }
 
-    private static void ValidateCurrentLoop(double low, double high, SettingsValidationResult result)
-    {
-        if (!double.IsFinite(low) || !double.IsFinite(high))
-        {
-            result.Add("The 4-20 mA pressure range must use real numbers.");
-        }
-        else if (low >= high)
-        {
-            result.Add("For the 4-20 mA range, the pressure for 4 mA must be lower than the pressure for 20 mA.");
-        }
-    }
-
+    /// <summary>
+    /// Checks a low and a high limit of one quantity: both inside the sensor range, and low below high.
+    /// </summary>
+    /// <returns>Nothing. Problems are added to the result.</returns>
+    /// <param name="name">The quantity in plain words, such as "temperature", used in the messages.</param>
+    /// <param name="low">The low limit.</param>
+    /// <param name="high">The high limit.</param>
+    /// <param name="min">The lowest value the sensor can measure.</param>
+    /// <param name="max">The highest value the sensor can measure.</param>
+    /// <param name="unit">The unit shown in the messages.</param>
+    /// <param name="result">The result that collects the errors.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The check that low is below high is made only when this call added no
+    /// error, so a limit that is already out of range gives no second message.
+    /// </remarks>
     private static void CheckLimits(string name, double low, double high, double min, double max, string unit, SettingsValidationResult result)
     {
         var before = result.Errors.Count;
@@ -199,6 +238,22 @@ public static class SettingsValidator
         }
     }
 
+    /// <summary>
+    /// Checks that one value is a real number inside the allowed range.
+    /// </summary>
+    /// <returns>Nothing. A problem is added to the result.</returns>
+    /// <param name="label">The start of the message, for example "The low temperature limit".</param>
+    /// <param name="value">The value to check.</param>
+    /// <param name="min">The lowest allowed value.</param>
+    /// <param name="max">The highest allowed value.</param>
+    /// <param name="unit">The unit shown in the message.</param>
+    /// <param name="result">The result that collects the errors.</param>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The numbers in the message use the invariant culture, so the text does not depend on the PC settings.
+    /// </remarks>
     private static void CheckRange(string label, double value, double min, double max, string unit, SettingsValidationResult result)
     {
         if (!double.IsFinite(value))

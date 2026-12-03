@@ -25,8 +25,7 @@ describe('LiveDataService and ApiService', () => {
     acquisitionRateSeconds: rate,
     temperature: { low: 15, high: 50 },
     pressure: { low: 300, high: 1100 },
-    currentLoop: { lowHpa: 300, highHpa: 1100 },
-    display: { graphWindowMinutes: 60 },
+    display: { temperatureWindowMinutes: 60, pressureWindowMinutes: 60 },
   });
 
   const sample = (iso: string): Sample => ({
@@ -34,7 +33,6 @@ describe('LiveDataService and ApiService', () => {
     timestampUtc: iso,
     temperature: 25,
     pressure: 650,
-    currentMa: 11,
     mode: 'Runtime',
     temperatureInRange: true,
     pressureInRange: true,

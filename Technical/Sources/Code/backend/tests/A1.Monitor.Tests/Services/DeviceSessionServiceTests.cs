@@ -29,6 +29,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>Creates fresh settings, notifier and protocol.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestInitialize]
     public void Setup()
     {
@@ -38,18 +39,35 @@ public class DeviceSessionServiceTests
         _protocol = new CliProtocol();
     }
 
+    /// <summary>
+    /// Makes a device session on a new mock device that uses a manual clock.
+    /// </summary>
+    /// <returns>The session and the mock device that it uses.</returns>
+    /// <Exceptions>None.</Exceptions>
     private (DeviceSessionService Session, MockDevice Device) CreateWithMock()
     {
         var device = new MockDevice(Logger, new ManualTimeProvider());
         return (new DeviceSessionService(device, _protocol, _settings, _notifier, Logger, ShortTimeout), device);
     }
 
+    /// <summary>
+    /// Makes a device session on a scripted device, so the test decides what the device answers.
+    /// </summary>
+    /// <returns>The new session.</returns>
+    /// <param name="device">The scripted device that the session uses.</param>
+    /// <Exceptions>None.</Exceptions>
     private DeviceSessionService CreateWithScripted(ScriptedDevice device)
     {
         return new DeviceSessionService(device, _protocol, _settings, _notifier, Logger, ShortTimeout);
     }
 
-    // A scripted device that answers like a healthy simulator in Runtime mode.
+    /// <summary>
+    /// Gives the replies of a scripted device that answers like a healthy simulator in Runtime mode.
+    /// Any other command is acknowledged with code 0.
+    /// </summary>
+    /// <returns>The reply lines for the command.</returns>
+    /// <param name="command">The command line that the device received.</param>
+    /// <Exceptions>None.</Exceptions>
     private static string[] Healthy(string command) => command switch
     {
         "get mode" => new[] { "RSP RUNTIME" },
@@ -58,8 +76,66 @@ public class DeviceSessionServiceTests
         _ => new[] { "ACK 0" },
     };
 
+    /// <summary>A device that is still in Simulation mode from an earlier session is switched to Runtime on connect.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task Connect_WhenTheDeviceIsInSimulation_SwitchesItToRuntime()
+    {
+        var device = new ScriptedDevice { Responder = command => command == "get mode" ? new[] { "RSP SIMULATION" } : Healthy(command) };
+        var session = CreateWithScripted(device);
+
+        await session.ConnectAsync(new ConnectionSettings { PortName = "COM15" });
+
+        CollectionAssert.AreEqual(new[] { "get mode", "set runtimeMode" }, device.Commands.ToArray());
+        Assert.AreEqual(DeviceMode.Runtime, session.Status.Mode);
+        CollectionAssert.AreEqual(new[] { DeviceMode.Runtime }, _notifier.Modes.ToArray());
+        Assert.AreEqual(DeviceMode.Runtime, _store.Saved!.Mode);
+        Assert.IsNull(session.HeldSimulation);
+    }
+
+    /// <summary>A device that already runs in Runtime mode gets no extra set command on connect.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task Connect_WhenTheDeviceIsInRuntime_SendsNoSetCommand()
+    {
+        var device = new ScriptedDevice { Responder = Healthy };
+        var session = CreateWithScripted(device);
+
+        await session.ConnectAsync(new ConnectionSettings { PortName = "COM15" });
+
+        CollectionAssert.AreEqual(new[] { "get mode" }, device.Commands.ToArray());
+        Assert.AreEqual(DeviceMode.Runtime, session.Status.Mode);
+    }
+
+    /// <summary>If the device refuses to switch to Runtime, the connect fails, the port is closed and nothing is remembered.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task Connect_WhenTheSwitchToRuntimeFails_ClosesThePort()
+    {
+        var device = new ScriptedDevice
+        {
+            Responder = command => command switch
+            {
+                "get mode" => new[] { "RSP SIMULATION" },
+                "set runtimeMode" => new[] { "ACK 3" },
+                _ => Healthy(command),
+            },
+        };
+        var session = CreateWithScripted(device);
+
+        await Assert.ThrowsExactlyAsync<DeviceRejectedException>(() => session.ConnectAsync(new ConnectionSettings { PortName = "COM15" }));
+
+        Assert.AreEqual(ConnectionState.Error, session.Status.State);
+        Assert.IsFalse(device.IsConnected);
+        Assert.AreEqual(0, _store.SaveCount);
+    }
+
     /// <summary>Connecting opens the device, reads its real mode, reports the status and remembers the settings.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Connect_ReadsTheDevicesRealMode()
     {
@@ -83,6 +159,7 @@ public class DeviceSessionServiceTests
     /// does not fill up), every other command and its reply at Information level.
     /// </summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task SerialTraffic_PollsAreDebug_OtherCommandsAreInformation()
     {
@@ -104,6 +181,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>With no parameters given, the saved ones are used.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Connect_WithoutParameters_UsesTheSavedOnes()
     {
@@ -117,6 +195,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>A second connect is refused with a friendly message.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Connect_WhenAlreadyConnected_IsRefused()
     {
@@ -131,6 +210,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>Bad serial parameters are refused before anything is opened.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Connect_WithBadParameters_IsRefused()
     {
@@ -144,6 +224,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>A device that does not answer gives a timeout, an Error status, a closed port and nothing remembered.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Connect_ToASilentDevice_TimesOut()
     {
@@ -161,6 +242,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>After a failed connect the user can connect again.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Connect_CanBeRetriedAfterAnError()
     {
@@ -176,6 +258,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>Reading gives the temperature in Celsius and the pressure in mbar.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ReadValues_GivesCelsiusAndMbar()
     {
@@ -190,6 +273,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>The simulator's own spelling (hPa, MBAR) is understood.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ReadValues_UnderstandsTheSimulatorsReplies()
     {
@@ -206,6 +290,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>Reading while disconnected is a friendly error.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ReadValues_WhenNotConnected_Throws()
     {
@@ -216,6 +301,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>A device that stops answering gives a timeout that names no stack trace and keeps the connection state.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ReadValues_WhenTheDeviceGoesSilent_TimesOut()
     {
@@ -231,6 +317,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>A garbled line before the real reply is dropped and the reading still works (FR-ACQ-05).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task GarbageBeforeTheReply_IsDropped()
     {
@@ -252,6 +339,8 @@ public class DeviceSessionServiceTests
 
     /// <summary>"RSP ERROR" and other replies that make no sense are a protocol error, not a crash.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="reply">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("RSP ERROR")]
     [DataRow("RSP abc C")]
@@ -270,6 +359,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>An ACK in place of a value is reported as a refusal with its status code.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task AnAckInsteadOfAValue_IsARefusal()
     {
@@ -285,6 +375,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>A reply with no command waiting is dropped and does not disturb the next exchange.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task AStrayReply_DoesNotDisturbTheNextCommand()
     {
@@ -300,6 +391,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>Changing the mode asks the device, reads the mode back, and tells the UI.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task SetMode_IsConfirmedByTheDevice()
     {
@@ -317,6 +409,8 @@ public class DeviceSessionServiceTests
 
     /// <summary>Only Runtime and Simulation can be set, so calibration can never be requested.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="mode">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(DeviceMode.Unknown)]
     [DataRow((DeviceMode)99)]
@@ -330,6 +424,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>Changing the mode while disconnected is a friendly error.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task SetMode_WhenNotConnected_Throws()
     {
@@ -340,6 +435,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>If the device refuses the mode, the old mode stays and the refusal is reported.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task SetMode_WhenTheDeviceRefuses_KeepsTheOldMode()
     {
@@ -355,8 +451,9 @@ public class DeviceSessionServiceTests
         Assert.AreEqual(DeviceMode.Runtime, session.Status.Mode);
     }
 
-    /// <summary>In Simulation mode the manual values reach the device and come back as the next reading (FR-SIM-01).</summary>
+    /// <summary>In Simulation mode the manual values reach the device and are read back from it (FR-SIM-01).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task SimulationInput_IsReadBack()
     {
@@ -373,6 +470,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>In Runtime mode manual input is refused with status 3, and nothing is sent to the device.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task SimulationInput_InRuntimeMode_IsRefused()
     {
@@ -388,6 +486,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>Values outside the sensor range are refused with one message each (FR-SIM-02).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task SimulationInput_OutOfRange_IsRefused()
     {
@@ -400,8 +499,79 @@ public class DeviceSessionServiceTests
         Assert.HasCount(2, error.Errors);
     }
 
+    /// <summary>The accepted manual values are held, and a new send replaces them (FR-SIM-01).</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task SimulationInput_IsHeldAndReplaced()
+    {
+        var (session, _) = CreateWithMock();
+        await session.ConnectAsync(null);
+        await session.SetModeAsync(DeviceMode.Simulation);
+        Assert.IsNull(session.HeldSimulation);
+
+        await session.SendSimulationInputAsync(31.5, 720.25);
+        Assert.AreEqual(new SimulationValues(31.5, 720.25), session.HeldSimulation);
+
+        await session.SendSimulationInputAsync(20, 900);
+        Assert.AreEqual(new SimulationValues(20, 900), session.HeldSimulation);
+    }
+
+    /// <summary>A refused send keeps the value that was held before.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task ARefusedSimulationInput_KeepsTheHeldValues()
+    {
+        var (session, _) = CreateWithMock();
+        await session.ConnectAsync(null);
+        await session.SetModeAsync(DeviceMode.Simulation);
+        await session.SendSimulationInputAsync(31.5, 720.25);
+
+        await Assert.ThrowsExactlyAsync<RequestValidationException>(() => session.SendSimulationInputAsync(500, 50));
+
+        Assert.AreEqual(new SimulationValues(31.5, 720.25), session.HeldSimulation);
+    }
+
+    /// <summary>Switching back to Runtime mode releases the held values, and they are not back after Simulation is chosen again.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task SwitchingToRuntime_ReleasesTheHeldValues()
+    {
+        var (session, _) = CreateWithMock();
+        await session.ConnectAsync(null);
+        await session.SetModeAsync(DeviceMode.Simulation);
+        await session.SendSimulationInputAsync(31.5, 720.25);
+
+        await session.SetModeAsync(DeviceMode.Runtime);
+        Assert.IsNull(session.HeldSimulation);
+
+        await session.SetModeAsync(DeviceMode.Simulation);
+        Assert.IsNull(session.HeldSimulation);
+    }
+
+    /// <summary>A disconnect and a new connection release the held values.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task DisconnectAndReconnect_ReleaseTheHeldValues()
+    {
+        var (session, _) = CreateWithMock();
+        await session.ConnectAsync(null);
+        await session.SetModeAsync(DeviceMode.Simulation);
+        await session.SendSimulationInputAsync(31.5, 720.25);
+
+        await session.DisconnectAsync();
+        Assert.IsNull(session.HeldSimulation);
+
+        await session.ConnectAsync(null);
+        Assert.IsNull(session.HeldSimulation);
+    }
+
     /// <summary>Disconnecting releases the device, reports it, and runs the Disconnected handlers first.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Disconnect_ReleasesTheDeviceAndRaisesTheEvent()
     {
@@ -424,6 +594,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>Disconnecting twice, or when never connected, is harmless.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Disconnect_WhenNotConnected_IsHarmless()
     {
@@ -445,6 +616,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>A lost connection during a command fails that command with a friendly message and does not crash.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ALostConnection_FailsTheCommandPolitely()
     {
@@ -477,6 +649,7 @@ public class DeviceSessionServiceTests
     /// pressure command, because only one command is in flight at a time.
     /// </summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ParallelReads_AreSerialised()
     {
@@ -498,6 +671,7 @@ public class DeviceSessionServiceTests
 
     /// <summary>NOTIFY lines are ignored: alarms are decided in the backend only.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task NotifyLines_AreIgnored()
     {

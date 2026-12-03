@@ -80,15 +80,15 @@ public sealed class SettingsController : ControllerBase
     public ActionResult<AppSettings> PutRate([FromBody] RateRequest request) => Ok(_settings.UpdateRate(request.Seconds));
 
     /// <summary>
-    /// Sets the live graph window.
+    /// Sets the window of the live temperature graph, the live pressure graph or both.
     /// </summary>
     /// <returns>The new settings.</returns>
-    /// <param name="request">The window in minutes: 60, 360 or 720.</param>
+    /// <param name="request">The windows in minutes (30, 60 or 180); a graph that is left out keeps its window.</param>
     /// <Exceptions>
-    /// 400 when the window is not one of the options.
+    /// 400 when no window is given or a window is not one of the options.
     /// </Exceptions>
     [HttpPut("display")]
-    public ActionResult<AppSettings> PutDisplay([FromBody] DisplayRequest request) => Ok(_settings.UpdateGraphWindow(request.GraphWindowMinutes));
+    public ActionResult<AppSettings> PutDisplay([FromBody] DisplayRequest request) => Ok(_settings.UpdateGraphWindow(request.TemperatureWindowMinutes, request.PressureWindowMinutes));
 
     /// <summary>
     /// Restores the built-in defaults. The UI asks the user to confirm first.

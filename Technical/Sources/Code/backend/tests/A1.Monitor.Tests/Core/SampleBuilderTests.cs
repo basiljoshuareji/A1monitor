@@ -6,7 +6,7 @@ namespace A1.Monitor.Tests.Core;
 
 //////////////////////////////////////////////////////////////////////////
 /// <summary>
-/// Tests that a sample carries the right flags, the mA value and the limits of its time.
+/// Tests that a sample carries the right flags and the limits of its time.
 /// </summary>
 //////////////////////////////////////////////////////////////////////////
 [TestClass]
@@ -14,8 +14,9 @@ public class SampleBuilderTests
 {
     private static readonly DateTime Now = new(2026, 12, 2, 9, 15, 3, DateTimeKind.Utc);
 
-    /// <summary>A normal reading is in range, with the mA value from the pressure.</summary>
+    /// <summary>A normal reading is in range.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void NormalReading_IsInRange()
     {
@@ -24,7 +25,6 @@ public class SampleBuilderTests
         Assert.AreEqual(Now, sample.TimestampUtc);
         Assert.AreEqual(24.8, sample.Temperature);
         Assert.AreEqual(650.0, sample.Pressure);
-        Assert.AreEqual(11.0, sample.CurrentMa, 1e-9);
         Assert.AreEqual(DeviceMode.Runtime, sample.Mode);
         Assert.IsTrue(sample.TemperatureInRange);
         Assert.IsTrue(sample.PressureInRange);
@@ -32,6 +32,7 @@ public class SampleBuilderTests
 
     /// <summary>The four limits that were active are stored on the sample.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void TheActiveLimits_AreStoredOnTheSample()
     {
@@ -50,6 +51,11 @@ public class SampleBuilderTests
 
     /// <summary>Values outside the user's limits clear the flags, and values on a limit stay in range.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="temperature">A test input; see the DataRow attributes.</param>
+    /// <param name="pressure">A test input; see the DataRow attributes.</param>
+    /// <param name="temperatureOk">A test input; see the DataRow attributes.</param>
+    /// <param name="pressureOk">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(12.4, 650.0, false, true)]
     [DataRow(55.0, 650.0, false, true)]
@@ -65,33 +71,9 @@ public class SampleBuilderTests
         Assert.AreEqual(pressureOk, sample.PressureInRange);
     }
 
-    /// <summary>A pressure outside the 4-20 mA range is limited to a legal loop current.</summary>
-    /// <returns>Nothing.</returns>
-    [TestMethod]
-    public void MilliampsAreClamped()
-    {
-        var low = SampleBuilder.Build(Now, 25, 100, DeviceMode.Runtime, AppSettings.Default());
-        var high = SampleBuilder.Build(Now, 25, 1500, DeviceMode.Runtime, AppSettings.Default());
-
-        Assert.AreEqual(4.0, low.CurrentMa, 1e-9);
-        Assert.AreEqual(20.0, high.CurrentMa, 1e-9);
-    }
-
-    /// <summary>The 4-20 mA range from the settings is used, not a fixed one.</summary>
-    /// <returns>Nothing.</returns>
-    [TestMethod]
-    public void MilliampsUseTheConfiguredRange()
-    {
-        var settings = AppSettings.Default();
-        settings.CurrentLoop = new CurrentLoopSettings { LowHpa = 400, HighHpa = 900 };
-
-        var sample = SampleBuilder.Build(Now, 25, 650, DeviceMode.Runtime, settings);
-
-        Assert.AreEqual(12.0, sample.CurrentMa, 1e-9);
-    }
-
     /// <summary>Bad input is refused.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void BadInput_Throws()
     {

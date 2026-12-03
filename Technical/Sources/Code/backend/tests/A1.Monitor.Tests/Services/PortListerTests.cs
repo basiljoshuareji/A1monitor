@@ -12,6 +12,7 @@ public class PortListerTests
 {
     /// <summary>Ports are sorted by number, so COM2 comes before COM10, and duplicates are removed.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void Ports_AreSortedNaturally()
     {
@@ -22,6 +23,7 @@ public class PortListerTests
 
     /// <summary>Names without a number go last, in alphabetical order.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void NamesWithoutANumber_GoLast()
     {
@@ -32,6 +34,7 @@ public class PortListerTests
 
     /// <summary>An empty list stays empty, and a null list is refused.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void EmptyAndNull()
     {

@@ -33,6 +33,7 @@ public class ApiTests
 
     /// <summary>Starts a fresh backend and client.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestInitialize]
     public void Setup()
     {
@@ -42,6 +43,7 @@ public class ApiTests
 
     /// <summary>Stops the backend.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestCleanup]
     public void Cleanup()
     {
@@ -49,12 +51,27 @@ public class ApiTests
         _factory.Dispose();
     }
 
+    /// <summary>
+    /// Sends a GET request and reads the JSON answer.
+    /// </summary>
+    /// <returns>The JSON body, or an empty element when the answer has no body.</returns>
+    /// <param name="url">The path to request, for example "/api/health".</param>
+    /// <param name="expected">The status code that the answer must have.</param>
+    /// <Exceptions>AssertFailedException when the status code is not the expected one.</Exceptions>
     private async Task<JsonElement> GetJson(string url, HttpStatusCode expected = HttpStatusCode.OK)
     {
         var response = await _client.GetAsync(url);
         return await ReadJson(response, expected);
     }
 
+    /// <summary>
+    /// Sends a request, with an optional JSON body, and returns the raw answer.
+    /// </summary>
+    /// <returns>The response from the backend.</returns>
+    /// <param name="method">The HTTP method to use.</param>
+    /// <param name="url">The path to request.</param>
+    /// <param name="body">The object to send as JSON, or null for no body.</param>
+    /// <Exceptions>None.</Exceptions>
     private async Task<HttpResponseMessage> Send(HttpMethod method, string url, object? body = null)
     {
         var request = new HttpRequestMessage(method, url);
@@ -66,6 +83,13 @@ public class ApiTests
         return await _client.SendAsync(request);
     }
 
+    /// <summary>
+    /// Checks the status code of an answer and reads its JSON body.
+    /// </summary>
+    /// <returns>The JSON body, or an empty element when the answer has no body.</returns>
+    /// <param name="response">The answer from the backend.</param>
+    /// <param name="expected">The status code that the answer must have.</param>
+    /// <Exceptions>AssertFailedException when the status code is not the expected one.</Exceptions>
     private static async Task<JsonElement> ReadJson(HttpResponseMessage response, HttpStatusCode expected)
     {
         var text = await response.Content.ReadAsStringAsync();
@@ -73,7 +97,13 @@ public class ApiTests
         return text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
     }
 
-    // Checks the shape of a friendly error and that nothing technical leaks out.
+    /// <summary>
+    /// Checks the shape of a friendly error and that nothing technical leaks out.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="problem">The problem-details JSON from the backend.</param>
+    /// <param name="status">The status that the problem must carry.</param>
+    /// <Exceptions>AssertFailedException when a field is missing or the text contains technical words.</Exceptions>
     private static void AssertFriendlyProblem(JsonElement problem, int status)
     {
         Assert.AreEqual(status, problem.GetProperty("status").GetInt32());
@@ -87,12 +117,22 @@ public class ApiTests
         }
     }
 
+    /// <summary>
+    /// Connects to port COM15 through the API.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>AssertFailedException when the backend does not answer with 200.</Exceptions>
     private async Task ConnectAsync()
     {
         var response = await Send(HttpMethod.Post, "/api/connection/connect", new { portName = "COM15" });
         await ReadJson(response, HttpStatusCode.OK);
     }
 
+    /// <summary>
+    /// Runs one acquisition cycle by hand, because the loop is switched off in tests.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>AssertFailedException when the cycle does not take a reading.</Exceptions>
     private async Task TakeReadingAsync()
     {
         var acquisition = _factory.Services.GetRequiredService<AcquisitionService>();
@@ -101,6 +141,7 @@ public class ApiTests
 
     /// <summary>Health reports that the backend runs, the database state and the device type.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Health_ReportsTheBackend()
     {
@@ -114,6 +155,7 @@ public class ApiTests
 
     /// <summary>The port list comes from the port lister (FR-CONN-01).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Ports_AreListed()
     {
@@ -126,6 +168,7 @@ public class ApiTests
 
     /// <summary>Before connecting, the state is Disconnected with no mode.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task State_BeforeConnecting_IsDisconnected()
     {
@@ -137,6 +180,7 @@ public class ApiTests
 
     /// <summary>Connecting returns the state and the device's real mode, and the parameters are remembered.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Connect_ReturnsTheStatusAndRemembersThePort()
     {
@@ -152,6 +196,7 @@ public class ApiTests
 
     /// <summary>Connecting with no body uses the saved parameters.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Connect_WithoutABody_UsesTheSavedParameters()
     {
@@ -162,6 +207,7 @@ public class ApiTests
 
     /// <summary>A second connect is a conflict with a friendly message.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Connect_WhenAlreadyConnected_IsAConflict()
     {
@@ -175,6 +221,7 @@ public class ApiTests
 
     /// <summary>Bad serial parameters give 400 with plain messages.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Connect_WithABadBaudRate_IsRefused()
     {
@@ -186,6 +233,7 @@ public class ApiTests
 
     /// <summary>Disconnecting works, and repeating it is harmless (FR-CONN-03).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Disconnect_ReleasesTheDevice()
     {
@@ -200,6 +248,7 @@ public class ApiTests
 
     /// <summary>Changing the mode needs a connection.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Mode_WhenNotConnected_IsAConflict()
     {
@@ -211,6 +260,7 @@ public class ApiTests
 
     /// <summary>The mode is set on the device and the confirmed mode is returned (FR-MODE-01).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Mode_IsSetAndConfirmed()
     {
@@ -224,6 +274,8 @@ public class ApiTests
 
     /// <summary>Calibration and unknown modes cannot be set, and the error is plain.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="body">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("{\"mode\":\"Calibration\"}")]
     [DataRow("{\"mode\":\"Unknown\"}")]
@@ -243,6 +295,7 @@ public class ApiTests
 
     /// <summary>The settings start with the defaults and no warning.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Settings_StartWithTheDefaults()
     {
@@ -254,11 +307,13 @@ public class ApiTests
         Assert.AreEqual(15.0, settings.GetProperty("temperature").GetProperty("low").GetDouble());
         Assert.AreEqual(1100.0, settings.GetProperty("pressure").GetProperty("high").GetDouble());
         Assert.AreEqual("Runtime", settings.GetProperty("mode").GetString());
-        Assert.AreEqual(60, settings.GetProperty("display").GetProperty("graphWindowMinutes").GetInt32());
+        Assert.AreEqual(60, settings.GetProperty("display").GetProperty("temperatureWindowMinutes").GetInt32());
+        Assert.AreEqual(60, settings.GetProperty("display").GetProperty("pressureWindowMinutes").GetInt32());
     }
 
     /// <summary>The settings answer carries the limits, so the UI never repeats them.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Settings_CarryTheLimitsForTheUi()
     {
@@ -271,12 +326,13 @@ public class ApiTests
         Assert.AreEqual(1, limits.GetProperty("rateMinSeconds").GetInt32());
         Assert.AreEqual(5, limits.GetProperty("rateMaxSeconds").GetInt32());
         CollectionAssert.AreEqual(
-            new[] { 60, 360, 720 },
+            new[] { 30, 60, 180 },
             limits.GetProperty("graphWindowMinutes").EnumerateArray().Select(w => w.GetInt32()).ToArray());
     }
 
     /// <summary>Valid thresholds are saved, returned and written to the settings file (FR-THR-01 to FR-THR-04).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Thresholds_AreSaved()
     {
@@ -292,6 +348,7 @@ public class ApiTests
 
     /// <summary>A low limit that is not below the high limit is refused with the plain message, and nothing is saved.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Thresholds_LowAboveHigh_AreRefused()
     {
@@ -308,6 +365,8 @@ public class ApiTests
 
     /// <summary>Limits outside the sensor range, and missing fields, are refused.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="body">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("{\"temperature\":{\"low\":-100,\"high\":30},\"pressure\":{\"low\":400,\"high\":900}}")]
     [DataRow("{\"temperature\":{\"low\":20,\"high\":30},\"pressure\":{\"low\":100,\"high\":900}}")]
@@ -324,6 +383,9 @@ public class ApiTests
 
     /// <summary>The acquisition rate must be 1 to 5 seconds (FR-ACQ-03).</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="seconds">A test input; see the DataRow attributes.</param>
+    /// <param name="expected">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(1, HttpStatusCode.OK)]
     [DataRow(5, HttpStatusCode.OK)]
@@ -345,22 +407,54 @@ public class ApiTests
         }
     }
 
-    /// <summary>The graph window must be 1, 6 or 12 hours (FR-GRF-05).</summary>
+    /// <summary>Each graph window must be 30 minutes, 1 hour or 3 hours (FR-GRF-05).</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="minutes">A test input; see the DataRow attributes.</param>
+    /// <param name="expected">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow(60, HttpStatusCode.OK)]
-    [DataRow(360, HttpStatusCode.OK)]
-    [DataRow(720, HttpStatusCode.OK)]
+    [DataRow(30, HttpStatusCode.OK)]
+    [DataRow(180, HttpStatusCode.OK)]
+    [DataRow(120, HttpStatusCode.BadRequest)]
     [DataRow(90, HttpStatusCode.BadRequest)]
+    [DataRow(360, HttpStatusCode.BadRequest)]
     public async Task GraphWindow_IsChecked(int minutes, HttpStatusCode expected)
     {
-        var response = await Send(HttpMethod.Put, "/api/settings/display", new { graphWindowMinutes = minutes });
+        var temperature = await Send(HttpMethod.Put, "/api/settings/display", new { temperatureWindowMinutes = minutes });
+        await ReadJson(temperature, expected);
 
-        await ReadJson(response, expected);
+        var pressure = await Send(HttpMethod.Put, "/api/settings/display", new { pressureWindowMinutes = minutes });
+        await ReadJson(pressure, expected);
+    }
+
+    /// <summary>Each graph keeps its own window; a graph that is left out is not changed (FR-GRF-05).</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task GraphWindows_AreIndependent()
+    {
+        await ReadJson(await Send(HttpMethod.Put, "/api/settings/display", new { temperatureWindowMinutes = 30 }), HttpStatusCode.OK);
+        var both = await ReadJson(await Send(HttpMethod.Put, "/api/settings/display", new { pressureWindowMinutes = 180 }), HttpStatusCode.OK);
+
+        Assert.AreEqual(30, both.GetProperty("display").GetProperty("temperatureWindowMinutes").GetInt32());
+        Assert.AreEqual(180, both.GetProperty("display").GetProperty("pressureWindowMinutes").GetInt32());
+    }
+
+    /// <summary>A request that names no graph is refused with a plain message.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task GraphWindow_WithNoGraph_IsRefused()
+    {
+        var response = await Send(HttpMethod.Put, "/api/settings/display", new { });
+
+        await ReadJson(response, HttpStatusCode.BadRequest);
     }
 
     /// <summary>Reset restores the defaults (FR-CFG-03).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Reset_RestoresTheDefaults()
     {
@@ -374,6 +468,7 @@ public class ApiTests
 
     /// <summary>In Runtime mode manual values are refused with a plain message (FR-MODE-03).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task SimulationInput_InRuntimeMode_IsAConflict()
     {
@@ -385,10 +480,11 @@ public class ApiTests
         Assert.AreEqual("That is not possible in the current mode of the device.", problem.GetProperty("detail").GetString());
     }
 
-    /// <summary>In Simulation mode manual values are accepted and come back as the next reading (FR-SIM-01).</summary>
+    /// <summary>In Simulation mode manual values are accepted and shown live from the next reading on (FR-SIM-01).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
-    public async Task SimulationInput_InSimulationMode_DrivesTheNextReading()
+    public async Task SimulationInput_InSimulationMode_DrivesTheLiveReading()
     {
         await ConnectAsync();
         await Send(HttpMethod.Put, "/api/mode", new { mode = "Simulation" });
@@ -405,6 +501,7 @@ public class ApiTests
 
     /// <summary>Values outside the sensor range are refused (FR-SIM-02).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task SimulationInput_OutOfRange_IsRefused()
     {
@@ -419,6 +516,7 @@ public class ApiTests
 
     /// <summary>The live state is empty before a reading and shows the newest sample after one.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task LiveState_FollowsTheReadings()
     {
@@ -442,6 +540,7 @@ public class ApiTests
     /// and acknowledged without losing the history (FR-ALM-01, FR-ALM-03, FR-ALM-04).
     /// </summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Alarms_AreRaisedListedAndAcknowledged()
     {
@@ -478,6 +577,7 @@ public class ApiTests
 
     /// <summary>Acknowledging an alarm that does not exist is a plain 404.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Acknowledge_UnknownAlarm_Is404()
     {
@@ -488,6 +588,7 @@ public class ApiTests
 
     /// <summary>The alarm history needs a range that ends after it starts.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task AlarmHistory_WithABackwardsRange_IsRefused()
     {
@@ -500,6 +601,7 @@ public class ApiTests
 
     /// <summary>The archive returns coloured points within the budget, for both threshold modes (FR-DAT-03, FR-DAT-04).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Archive_ReturnsColouredPoints()
     {
@@ -512,7 +614,7 @@ public class ApiTests
         }
 
         var from = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(-1).ToString("o"));
-        var to = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(1).ToString("o"));
+        var to = Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("o"));
         var stored = await GetJson($"/api/archive/samples?from={from}&to={to}&maxPoints=100&thresholds=stored");
 
         Assert.AreEqual(3, stored.GetProperty("sampleCount").GetInt32());
@@ -529,11 +631,15 @@ public class ApiTests
 
     /// <summary>A bad archive range, budget or mode is refused with plain words.</summary>
     /// <returns>Nothing.</returns>
+    /// <param name="url">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     [DataRow("/api/archive/samples?from=2026-12-02T10:00:00Z&to=2026-12-02T09:00:00Z")]
     [DataRow("/api/archive/samples?from=2026-12-02T09:00:00Z&to=2026-12-02T10:00:00Z&maxPoints=5")]
     [DataRow("/api/archive/samples?from=2026-12-02T09:00:00Z&to=2026-12-02T10:00:00Z&maxPoints=99999")]
     [DataRow("/api/archive/samples?from=2026-12-02T09:00:00Z&to=2026-12-02T10:00:00Z&thresholds=banana")]
+    [DataRow("/api/archive/samples?from=2026-11-30T09:00:00Z&to=2026-12-02T10:00:00Z")]
+    [DataRow("/api/archive/samples?from=2026-12-02T09:00:00Z&to=2099-01-01T00:00:00Z")]
     [DataRow("/api/archive/samples?from=yesterday&to=today")]
     [DataRow("/api/archive/samples")]
     public async Task Archive_BadQueries_AreRefused(string url)
@@ -545,6 +651,7 @@ public class ApiTests
 
     /// <summary>An unknown route is a plain 404, not an error page.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task UnknownRoute_Is404()
     {
@@ -555,6 +662,7 @@ public class ApiTests
 
     /// <summary>The backend accepts only the host name localhost (NFR-SEC-01).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task OtherHostNames_AreRefused()
     {
@@ -568,6 +676,7 @@ public class ApiTests
 
     /// <summary>The server is configured to listen on localhost only (NFR-SEC-01).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public void TheConfiguredAddress_IsLocalhost()
     {
@@ -579,6 +688,7 @@ public class ApiTests
 
     /// <summary>Only the Angular development origin gets CORS permission.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Cors_AllowsOnlyTheAngularOrigin()
     {

@@ -1,5 +1,6 @@
 using A1.Monitor.Core.Alarms;
 using A1.Monitor.Core.Device;
+using A1.Monitor.Core.Errors;
 using A1.Monitor.Core.Live;
 using A1.Monitor.Core.Models;
 using A1.Monitor.Core.Settings;
@@ -40,6 +41,7 @@ public class AcquisitionServiceTests
 
     /// <summary>Builds the whole chain on fakes, with short database timings.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestInitialize]
     public void Setup()
     {
@@ -56,6 +58,12 @@ public class AcquisitionServiceTests
         _service = Create(_session);
     }
 
+    /// <summary>
+    /// Makes an acquisition service on the test fakes, with short database timings so the tests run fast.
+    /// </summary>
+    /// <returns>The new service.</returns>
+    /// <param name="session">The device session that the service reads from.</param>
+    /// <Exceptions>None.</Exceptions>
     private AcquisitionService Create(DeviceSessionService session)
     {
         var options = new AcquisitionOptions
@@ -67,12 +75,24 @@ public class AcquisitionServiceTests
         return new AcquisitionService(session, _settings, _engine, _samples, _alarms, _notifier, _live, Logger, _clock, options);
     }
 
+    /// <summary>
+    /// Connects with the saved parameters and puts the device in Simulation mode.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>Whatever the session throws when the connection or the mode change fails.</Exceptions>
     private async Task ConnectInSimulationAsync()
     {
         await _session.ConnectAsync(null);
         await _session.SetModeAsync(DeviceMode.Simulation);
     }
 
+    /// <summary>
+    /// Sends simulation values to the device and runs one acquisition cycle.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="temperature">The simulated temperature in degrees Celsius.</param>
+    /// <param name="pressure">The simulated pressure in mbar.</param>
+    /// <Exceptions>AssertFailedException when the cycle does not take a reading.</Exceptions>
     private async Task PollWithAsync(double temperature, double pressure)
     {
         await _session.SendSimulationInputAsync(temperature, pressure);
@@ -81,6 +101,7 @@ public class AcquisitionServiceTests
 
     /// <summary>Nothing is read or saved while the device is not connected.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task WhenNotConnected_NothingHappens()
     {
@@ -93,6 +114,7 @@ public class AcquisitionServiceTests
 
     /// <summary>One cycle builds a sample, saves it, pushes it and updates the live state.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task OneCycle_ProducesASample()
     {
@@ -103,7 +125,6 @@ public class AcquisitionServiceTests
         var sample = _samples.Stored.Single();
         Assert.AreEqual(25.0, sample.Temperature, 1e-9);
         Assert.AreEqual(650.0, sample.Pressure, 1e-9);
-        Assert.AreEqual(11.0, sample.CurrentMa, 1e-9);
         Assert.AreEqual(DeviceMode.Runtime, sample.Mode);
         Assert.IsTrue(sample.TemperatureInRange && sample.PressureInRange);
         Assert.AreEqual(15.0, sample.TempLow);
@@ -114,8 +135,122 @@ public class AcquisitionServiceTests
         Assert.IsTrue(_live.Snapshot().DatabaseAvailable);
     }
 
+    /// <summary>
+    /// Makes the device report other values than the user sent, like the real simulator does when a wave is running.
+    /// The mock answers at once, so the reply is dropped by the session (no command is waiting).
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="temperature">The temperature that the device reports, in degrees Celsius.</param>
+    /// <param name="pressure">The pressure that the device reports, in mbar.</param>
+    /// <Exceptions>None.</Exceptions>
+    private async Task DeviceReportsAsync(double temperature, double pressure)
+    {
+        var protocol = new CliProtocol();
+        await _device.SendLineAsync(protocol.FormatSetTemperature(temperature));
+        await _device.SendLineAsync(protocol.FormatSetPressure(pressure));
+    }
+
+    /// <summary>
+    /// Held manual values stay the live values and drive the alarms on later cycles, while the saved row keeps what
+    /// the device reported (FR-SIM-01).
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task HeldValues_AreUsedLive_AndTheSavedRowKeepsTheDevicesValues()
+    {
+        await ConnectInSimulationAsync();
+        await PollWithAsync(55, 650);
+        await DeviceReportsAsync(25, 650);
+
+        Assert.IsTrue(await _service.PollOnceAsync());
+
+        var live = _notifier.Samples.Last();
+        Assert.AreEqual(55.0, live.Temperature, 1e-9);
+        Assert.IsFalse(live.TemperatureInRange);
+        Assert.AreSame(live, _live.Snapshot().LatestSample);
+
+        var saved = _samples.Stored.Last();
+        Assert.AreEqual(25.0, saved.Temperature, 1e-9);
+        Assert.IsTrue(saved.TemperatureInRange);
+        Assert.AreNotSame(live, saved);
+
+        Assert.HasCount(1, _alarms.Rows);
+        Assert.IsNull(_alarms.Rows.Single().EndUtc);
+        Assert.HasCount(1, _live.Snapshot().ActiveAlarms);
+    }
+
+    /// <summary>A new send replaces the held values, and an alarm ends when the new value is back in range.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task ANewSend_ReplacesTheHeldValues()
+    {
+        await ConnectInSimulationAsync();
+        await PollWithAsync(55, 650);
+        await DeviceReportsAsync(25, 650);
+        Assert.IsTrue(await _service.PollOnceAsync());
+
+        await PollWithAsync(30, 650);
+
+        Assert.AreEqual(30.0, _notifier.Samples.Last().Temperature, 1e-9);
+        Assert.IsNotNull(_alarms.Rows.Single().EndUtc);
+        Assert.IsEmpty(_live.Snapshot().ActiveAlarms);
+    }
+
+    /// <summary>Switching to Runtime mode releases the held values: the next sample is the device's own.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task SwitchingToRuntime_ReleasesTheHeldValues()
+    {
+        await ConnectInSimulationAsync();
+        await PollWithAsync(55, 650);
+        await DeviceReportsAsync(25, 650);
+
+        await _session.SetModeAsync(DeviceMode.Runtime);
+        Assert.IsTrue(await _service.PollOnceAsync());
+
+        var live = _notifier.Samples.Last();
+        Assert.AreEqual(DeviceMode.Runtime, live.Mode);
+        Assert.AreEqual(25.0, live.Temperature, 1e-9);
+        Assert.AreSame(live, _samples.Stored.Last());
+    }
+
+    /// <summary>In Simulation mode with no value sent yet, the live sample is the device's own sample.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task InSimulationMode_WithNoValueSent_TheDevicesValuesAreUsed()
+    {
+        await ConnectInSimulationAsync();
+
+        Assert.IsTrue(await _service.PollOnceAsync());
+
+        var sample = _samples.Stored.Single();
+        Assert.AreEqual(25.0, sample.Temperature, 1e-9);
+        Assert.AreSame(sample, _notifier.Samples.Single());
+    }
+
+    /// <summary>A value that was refused does not change what the live view shows.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task ARefusedSend_KeepsTheHeldValuesLive()
+    {
+        await ConnectInSimulationAsync();
+        await PollWithAsync(55, 650);
+
+        await Assert.ThrowsExactlyAsync<RequestValidationException>(() => _session.SendSimulationInputAsync(500, 50));
+        await DeviceReportsAsync(25, 650);
+        Assert.IsTrue(await _service.PollOnceAsync());
+
+        Assert.AreEqual(55.0, _notifier.Samples.Last().Temperature, 1e-9);
+    }
+
     /// <summary>A value above the user's high limit starts an alarm, which is saved, pushed and listed as active.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task AValueAboveTheHighLimit_StartsAnAlarm()
     {
@@ -137,6 +272,7 @@ public class AcquisitionServiceTests
 
     /// <summary>A value below the user's low limit starts a Low alarm, and the record says so.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task AValueBelowTheLowLimit_StartsALowAlarm()
     {
@@ -151,6 +287,7 @@ public class AcquisitionServiceTests
 
     /// <summary>When the value comes back in range the alarm ends, with its end time, in the database and on screen.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task WhenTheValueComesBack_TheAlarmEnds()
     {
@@ -170,6 +307,7 @@ public class AcquisitionServiceTests
 
     /// <summary>The thresholds are the user's: raising the limit makes the same value fine again, with no device command.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ChangingTheThresholds_ChangesTheAlarmDecision()
     {
@@ -189,6 +327,7 @@ public class AcquisitionServiceTests
 
     /// <summary>The pressure alarm is separate from the temperature alarm.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task APressureAlarm_IsSeparate()
     {
@@ -206,6 +345,7 @@ public class AcquisitionServiceTests
 
     /// <summary>When the database is down the live view and the alarms continue, and the user is warned once (FR-DAT-05).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task WhenTheDatabaseIsDown_LiveMonitoringContinues()
     {
@@ -228,6 +368,7 @@ public class AcquisitionServiceTests
 
     /// <summary>While the database is down it is not retried at every cycle, only after the retry interval.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task WhileTheDatabaseIsDown_SavingIsRetriedOnlyOccasionally()
     {
@@ -247,6 +388,7 @@ public class AcquisitionServiceTests
 
     /// <summary>When the database comes back, saving resumes and the user is told.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task WhenTheDatabaseComesBack_SavingResumes()
     {
@@ -265,6 +407,7 @@ public class AcquisitionServiceTests
 
     /// <summary>A database that does not answer is given up after the short timeout, so the loop is not held up.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ADatabaseThatHangs_IsGivenUp()
     {
@@ -281,6 +424,7 @@ public class AcquisitionServiceTests
 
     /// <summary>A bad reading is skipped and counted; after several in a row the user is told once; a good reading resets it (FR-ACQ-05).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task BadReadings_AreSkippedAndReportedOnce()
     {
@@ -314,6 +458,7 @@ public class AcquisitionServiceTests
 
     /// <summary>A cycle never throws, even when the device vanished between the check and the read.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ACycle_NeverThrows()
     {
@@ -325,6 +470,7 @@ public class AcquisitionServiceTests
 
     /// <summary>When the connection closes, open alarms are closed and the live state is cleared.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task OnDisconnect_OpenAlarmsAreClosed()
     {
@@ -344,6 +490,7 @@ public class AcquisitionServiceTests
 
     /// <summary>The loop polls on its own, and stopping the service releases the port.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task TheLoop_PollsAndReleasesThePortOnStop()
     {

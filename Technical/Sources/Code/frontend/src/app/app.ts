@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { describeAlarm } from './core/alarm-text';
 import { LiveDataService } from './core/live-data.service';
 import { AlarmPanelComponent } from './features/alarm-panel/alarm-panel.component';
+import { ArchiveComponent } from './features/archive/archive.component';
 import { ConnectionPanelComponent } from './features/connection-panel/connection-panel.component';
 import { CurrentValuesComponent } from './features/current-values/current-values.component';
 import { LiveGraphsComponent } from './features/live-graphs/live-graphs.component';
@@ -10,17 +11,19 @@ import { SimulationPanelComponent } from './features/simulation-panel/simulation
 import { ThresholdPanelComponent } from './features/threshold-panel/threshold-panel.component';
 import { BuzzerIconComponent } from './shared/buzzer-icon.component';
 
-type Tab = 'live' | 'simulation' | 'settings';
+type Tab = 'live' | 'archive' | 'settings';
 
 //////////////////////////////////////////////////////////////////////////
 /// <summary>
 /// The application shell: the top bar with the connection controls, the notices, the alarm
-/// banner and the tabs Live, Simulation and Settings (NFR-USE-03).
+/// pop-ups and the tabs Live, Archive and Settings (NFR-USE-03).
 /// </summary>
 /// <remarks>
-/// Layout: connection and mode at the top, the live graphs in the centre, current values, limits
-/// and alarms beside them. The alarm banner is shown on every tab while an alarm is active and
-/// not acknowledged. A banner tells the user when the live link to the backend is down. Notices
+/// Layout: connection, mode and status at the top, the live graphs in the centre, current values, limits
+/// and alarms beside them. While the device is in Simulation mode the simulation input card is
+/// the first card beside the graphs, above the current values (there is no Simulation tab). An alarm shows as a pop-up box at the top right, over the page, on
+/// every tab while the alarm is active and the user has not pressed OK; the page itself never
+/// moves. A banner tells the user when the live link to the backend is down. Notices
 /// (for example "the database is not available") can be dismissed. The shell starts the
 /// LiveDataService, which loads the saved settings, so the previous session comes back
 /// (NFR-USE-01). Green and red are used only for in range and out of range.
@@ -35,6 +38,7 @@ type Tab = 'live' | 'simulation' | 'settings';
     CurrentValuesComponent,
     ThresholdPanelComponent,
     AlarmPanelComponent,
+    ArchiveComponent,
     SimulationPanelComponent,
     SettingsViewComponent,
     BuzzerIconComponent,
@@ -47,14 +51,16 @@ export class App {
 
   protected readonly tab = signal<Tab>('live');
   protected readonly tabs: { id: Tab; label: string; hint: string }[] = [
-    { id: 'live', label: 'Live', hint: 'Live graphs, current values, limits and alarms.' },
-    { id: 'simulation', label: 'Simulation', hint: 'Send manual temperature and pressure to the device in Simulation mode.' },
-    { id: 'settings', label: 'Settings', hint: 'Graph window, status and reset to defaults.' },
+    { id: 'live', label: 'Live', hint: 'Live graphs, current values, limits and alarms. In Simulation mode the simulation input is here too.' },
+    { id: 'archive', label: 'Archive', hint: 'Stored readings of a date and time range, as graphs.' },
+    { id: 'settings', label: 'Settings', hint: 'Graph windows, port settings and reset to defaults.' },
   ];
 
   protected readonly link = this.live.link;
   protected readonly notices = this.live.notices;
   protected readonly unacknowledged = this.live.unacknowledged;
+  /** True while the device is connected and in Simulation mode, so the simulation input card shows. */
+  protected readonly simulating = computed(() => this.live.connection().state === 'Connected' && this.live.connection().mode === 'Simulation');
 
   /// <summary>
   /// Creates the shell and starts the live data service.
@@ -65,7 +71,7 @@ export class App {
     this.live.start();
   }
 
-  /// <summary>Describes an alarm with its cause for the banner.</summary>
+  /// <summary>Describes an alarm with its cause for the pop-up.</summary>
   /// <returns>The cause in plain words.</returns>
   /// <param name="alarm">The alarm.</param>
   /// <Exceptions>None.</Exceptions>
@@ -73,7 +79,7 @@ export class App {
     return describeAlarm(alarm);
   }
 
-  /// <summary>Acknowledges an alarm from the banner. A failure is shown as a notice.</summary>
+  /// <summary>Acknowledges an alarm when the user presses OK in its pop-up. A failure is shown as a notice.</summary>
   /// <returns>A promise that finishes when the answer arrived.</returns>
   /// <param name="id">The alarm's number.</param>
   /// <Exceptions>None.</Exceptions>

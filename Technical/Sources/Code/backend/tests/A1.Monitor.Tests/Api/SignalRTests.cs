@@ -38,6 +38,7 @@ public class SignalRTests
 
     /// <summary>Starts the backend and connects a hub client that records every event.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestInitialize]
     public async Task Setup()
     {
@@ -63,6 +64,7 @@ public class SignalRTests
 
     /// <summary>Stops the client and the backend.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestCleanup]
     public async Task Cleanup()
     {
@@ -71,6 +73,12 @@ public class SignalRTests
         _factory.Dispose();
     }
 
+    /// <summary>
+    /// Waits for the next hub event with the given name. Other events that arrive first are dropped.
+    /// </summary>
+    /// <returns>The payload of the event.</returns>
+    /// <param name="name">The name of the event, for example "sample".</param>
+    /// <Exceptions>OperationCanceledException when the event does not arrive within five seconds. TimeoutException when the event list is closed first.</Exceptions>
     private async Task<JsonElement> Next(string name)
     {
         using var timeout = new CancellationTokenSource(Wait);
@@ -88,12 +96,26 @@ public class SignalRTests
         throw new TimeoutException($"No '{name}' event arrived.");
     }
 
+    /// <summary>
+    /// Sends a POST request with an optional JSON body.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="url">The path to request.</param>
+    /// <param name="body">The object to send as JSON, or null for no body.</param>
+    /// <Exceptions>AssertFailedException when the backend does not answer with a success code.</Exceptions>
     private async Task Post(string url, object? body = null)
     {
         var response = await _client.PostAsync(url, body is null ? null : JsonContent.Create(body, options: Json));
         Assert.IsTrue(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
     }
 
+    /// <summary>
+    /// Sends a PUT request with a JSON body.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="url">The path to request.</param>
+    /// <param name="body">The object to send as JSON.</param>
+    /// <Exceptions>AssertFailedException when the backend does not answer with a success code.</Exceptions>
     private async Task Put(string url, object body)
     {
         var response = await _client.PutAsJsonAsync(url, body, Json);
@@ -102,6 +124,7 @@ public class SignalRTests
 
     /// <summary>Connecting sends the connection states and the device's real mode.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task Connecting_SendsStateAndMode()
     {
@@ -117,8 +140,9 @@ public class SignalRTests
         Assert.AreEqual("Runtime", mode.GetProperty("mode").GetString());
     }
 
-    /// <summary>A reading is pushed as a sample event with the flags and the 4-20 mA value.</summary>
+    /// <summary>A reading is pushed as a sample event with the flags.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task AReading_IsPushedAsASample()
     {
@@ -132,14 +156,13 @@ public class SignalRTests
         Assert.AreEqual("Runtime", sample.GetProperty("mode").GetString());
         Assert.IsTrue(sample.GetProperty("temperatureInRange").GetBoolean());
         Assert.IsTrue(sample.GetProperty("pressureInRange").GetBoolean());
-        Assert.IsTrue(sample.TryGetProperty("currentMa", out var milliamps));
-        Assert.IsTrue(milliamps.GetDouble() is >= 4.0 and <= 20.0);
         Assert.AreEqual(15.0, sample.GetProperty("tempLow").GetDouble());
         StringAssert.EndsWith(sample.GetProperty("timestampUtc").GetString()!, "Z");
     }
 
     /// <summary>An alarm start and end are pushed with the kind and the alarm record.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task AnAlarm_IsPushedWhenItStartsAndEnds()
     {
@@ -165,6 +188,7 @@ public class SignalRTests
 
     /// <summary>A mode change is announced.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task AModeChange_IsAnnounced()
     {
@@ -179,6 +203,7 @@ public class SignalRTests
 
     /// <summary>A settings change is announced with the new settings, so every open page stays in step.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ASettingsChange_IsAnnounced()
     {
@@ -195,6 +220,7 @@ public class SignalRTests
 
     /// <summary>A disconnect is announced.</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ADisconnect_IsAnnounced()
     {
@@ -214,6 +240,7 @@ public class SignalRTests
 
     /// <summary>A message for the user is pushed with its level (for example the database warning).</summary>
     /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
     [TestMethod]
     public async Task ANotice_IsPushedWithItsLevel()
     {

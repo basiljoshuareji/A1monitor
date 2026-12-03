@@ -9,6 +9,7 @@ import {
   DeviceMode,
   Notice,
   NoticeLevel,
+  Quantity,
   Sample,
   SettingsLimits,
   ThresholdSettings,
@@ -140,12 +141,14 @@ export class LiveDataService {
     return this.run(async () => this.settings.set(await this.api.putRate(seconds)));
   }
 
-  /// <summary>Saves a new live graph window.</summary>
+  /// <summary>Saves a new window for one live graph; the other graph keeps its window.</summary>
   /// <returns>Done, or the friendly messages.</returns>
-  /// <param name="minutes">60, 360 or 720.</param>
+  /// <param name="quantity">The graph that changes: temperature or pressure.</param>
+  /// <param name="minutes">30, 60 or 180.</param>
   /// <Exceptions>None.</Exceptions>
-  applyGraphWindow(minutes: number): Promise<ActionResult> {
-    return this.run(async () => this.settings.set(await this.api.putDisplay(minutes)));
+  applyGraphWindow(quantity: Quantity, minutes: number): Promise<ActionResult> {
+    const change = quantity === 'temperature' ? { temperatureWindowMinutes: minutes } : { pressureWindowMinutes: minutes };
+    return this.run(async () => this.settings.set(await this.api.putDisplay(change)));
   }
 
   /// <summary>Restores the default settings.</summary>

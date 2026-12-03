@@ -39,10 +39,11 @@ public sealed record RateRequest(int Seconds);
 
 //////////////////////////////////////////////////////////////////////////
 /// <summary>
-/// Body of PUT /api/settings/display: the live graph window in minutes (60, 360 or 720).
+/// Body of PUT /api/settings/display: the window of the live temperature graph and of the live pressure graph
+/// in minutes (30, 60 or 180). A graph that is left out (null) keeps its window; at least one must be given.
 /// </summary>
 //////////////////////////////////////////////////////////////////////////
-public sealed record DisplayRequest(int GraphWindowMinutes);
+public sealed record DisplayRequest(int? TemperatureWindowMinutes, int? PressureWindowMinutes);
 
 //////////////////////////////////////////////////////////////////////////
 /// <summary>
