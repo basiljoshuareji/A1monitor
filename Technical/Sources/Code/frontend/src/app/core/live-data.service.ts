@@ -303,7 +303,7 @@ export class LiveDataService {
     try {
       this.activeAlarms.set(await this.api.getActiveAlarms());
       const to = new Date();
-      this.alarmHistory.set(await this.api.getAlarms(new Date(to.getTime() - 24 * 60 * 60 * 1000), to));
+      this.alarmHistory.set(await this.api.getAlarms(new Date(to.getTime() - 24 * 60 * 60 * 1000), to)); // this array has all alarms from last 24 hours
     } catch {
       // The history needs the database; the active list is kept as it was.
     }

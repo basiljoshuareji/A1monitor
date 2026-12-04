@@ -3,7 +3,7 @@ import { LiveDataService } from '../../core/live-data.service';
 import { DeviceMode, Parity, StopBits } from '../../core/models';
 
 /** The baud rates in the drop-down. */
-const baudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
+const baudRates = [9600, 19200, 38400, 57600, 115200];
 
 //////////////////////////////////////////////////////////////////////////
 /// <summary>
@@ -230,11 +230,11 @@ export class ConnectionPanelComponent {
   protected readonly parity = signal<Parity>('None');
   protected readonly stopBits = signal<StopBits>('One');
   /** True while a connect, disconnect or mode request is running. */
-  protected readonly busy = signal(false);
+  protected readonly busy = signal(false); //a double click on connect can't send the same request twice.
   /** True while the Port Settings panel is open. It is closed on load and while connected. */
   protected readonly open = signal(false);
 
-  private readonly status = this.live.connection;
+  private readonly status = this.live.connection; // conection is "disconnected" by defualt
   protected readonly connected = computed(() => this.status().state === 'Connected');
   /** True when the port is open and the device answers; false while the device is silent (the status then says DISCONNECTED). */
   protected readonly answering = computed(() => this.connected() && this.status().deviceAnswering);
