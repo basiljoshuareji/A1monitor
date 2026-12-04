@@ -1,17 +1,18 @@
 import { LineChart } from 'echarts/charts';
-import { DataZoomInsideComponent, GridComponent, MarkLineComponent, TooltipComponent } from 'echarts/components';
+import { DataZoomInsideComponent, GridComponent, MarkAreaComponent, MarkLineComponent, TooltipComponent } from 'echarts/components';
 import * as echarts from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterNextRender, effect, input, output, viewChild } from '@angular/core';
 import { LimitStep } from '../../core/archive-points';
 import { DisplayPoint } from '../../core/decimate';
+import { ModeArea } from '../../core/mode-areas';
 import { splitByFlag } from '../../core/split-series';
 import { ViewRange, inRightEdgeZone, timeAtPixel } from '../../core/zoom';
 
-echarts.use([LineChart, GridComponent, TooltipComponent, MarkLineComponent, DataZoomInsideComponent, CanvasRenderer]);
+echarts.use([LineChart, GridComponent, TooltipComponent, MarkLineComponent, MarkAreaComponent, DataZoomInsideComponent, CanvasRenderer]);
 
 /** How strongly the wheel zooms: the zoom factor is exp(delta * sensitivity), about 1.22 per mouse notch. */
-const wheelSensitivity = 0.002;
+const wheelSensitivity = 0.002; // two turns is one second?
 /** The largest wheel delta that counts in one animation frame, so a huge jump cannot zoom to the limit at once. */
 const wheelMaximum = 600;
 
@@ -48,7 +49,8 @@ export interface ZoomRequest {
 /// reported through zoomRequest with a symmetric factor, the time under the cursor and whether the cursor is at the right edge, anywhere in the box, and the
 /// page does not scroll over a graph. The parent reduces the data again for the new range, which
 /// gives finer time detail when zoomed in (FR-GRF-06). Hovering shows the exact value and time (FR-GRF-07). The chart resizes with its
-/// box and is released when the component is destroyed.
+/// box and is released when the component is destroyed. The time ranges of the simulation are shaded with a slightly
+/// darker neutral area behind the line (never green or red), without any text; the page explains the shade in a footer line.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
 @Component({
@@ -78,6 +80,8 @@ export class MonitorChartComponent implements OnDestroy {
   readonly limitSteps = input<LimitStep[] | null>(null);
   readonly from = input.required<number>();
   readonly to = input.required<number>();
+  /** The time ranges of the simulation inside the range; each is drawn as a slightly darker area. */
+  readonly modeAreas = input<readonly ModeArea[]>([]);
   /** True when the tooltip also shows the date (the archive covers days, the live graphs hours). */
   readonly showDate = input(false);
   /** The range after the user dragged (panned) the graph. */
@@ -112,6 +116,7 @@ export class MonitorChartComponent implements OnDestroy {
       this.low();
       this.high();
       this.limitSteps();
+      this.modeAreas();
       this.from();
       this.to();
       this.showDate();
@@ -238,6 +243,7 @@ export class MonitorChartComponent implements OnDestroy {
     const ok = css.getPropertyValue('--ok').trim() || '#1a7f37';
     const bad = css.getPropertyValue('--bad').trim() || '#cf222e';
     const muted = css.getPropertyValue('--muted').trim() || '#5b6673';
+    const shade = css.getPropertyValue('--simulation-shade').trim() || 'rgba(20, 30, 45, 0.09)';
     const unit = this.unit();
     const low = this.low();
     const high = this.high();
@@ -253,6 +259,8 @@ export class MonitorChartComponent implements OnDestroy {
     const { inRange, outOfRange } = splitByFlag(this.points());
     // A limit is only a dashed line; it has no text, so the graph stays calm.
     const limitLine = (value: number | null) => (value === null ? [] : [{ yAxis: value, label: { show: false } }]);
+    // The simulation periods are a slightly darker area from the start to the end of each, with no text.
+    const areas = this.modeAreas().map((area) => [{ xAxis: area.from }, { xAxis: area.to }]);
     // Limits that changed inside the range are dashed steps that run on to the right edge of the graph.
     const stepLine = (name: string, pick: (s: LimitStep) => number): object => {
       const data: number[][] = steps.map((s) => [s.time, pick(s)]);
@@ -313,6 +321,7 @@ export class MonitorChartComponent implements OnDestroy {
               lineStyle: { type: 'dashed', color: muted, width: 1 },
               data: steps.length > 0 ? [] : [...limitLine(low), ...limitLine(high)],
             },
+            markArea: { silent: true, itemStyle: { color: shade, borderWidth: 0 }, label: { show: false }, data: areas },
           },
           ...(steps.length > 0 ? [stepLine('Low limit', (s) => s.low), stepLine('High limit', (s) => s.high)] : []),
         ],

@@ -24,6 +24,7 @@ describe('archive points', () => {
     tempHigh: 50,
     presLow: 500,
     presHigh: 1100,
+    simulation: false,
     ...overrides,
   });
 
@@ -58,6 +59,14 @@ describe('archive points', () => {
       expect(points).toHaveLength(22);
       expect(Number.isNaN(points[20].value)).toBe(true);
       expect(points[21].value).toBe(25);
+    });
+
+    it('breaks the line at a short gap, such as a quick disconnect and reconnect', () => {
+      const readings = Array.from({ length: 20 }, (_, i) => point(i));
+      const points = toDisplayPoints([...readings, point(19 + 14)], 'temperature');
+
+      expect(points).toHaveLength(22);
+      expect(Number.isNaN(points[20].value)).toBe(true);
     });
 
     it('does not break the line between readings that follow each other', () => {

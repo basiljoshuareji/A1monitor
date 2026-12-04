@@ -18,9 +18,12 @@ const baudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
 /// switch just before the status. While connected the Port Settings button stays but is disabled (and an open panel
 /// closes), until the user disconnects; its tooltip then points to the Settings tab, where the saved values can be read.
 /// Connect, the status and the mode buttons are always visible. The mode switch shows the mode
-/// that the device reports; after every connect that is Runtime. The status
-/// colours are blue, grey and amber on purpose: green and red are reserved for in range and out of
-/// range. Every control has a tooltip, and a disabled control says why. Failures are shown as
+/// that the device reports; after every connect that is Runtime. The status is plain block letters
+/// with no container and has two states only: CONNECTED (blue) and DISCONNECTED (grey); connecting, a
+/// connection problem and a device that stopped answering (the port stays open, Disconnect stays available, the mode
+/// buttons are disabled, and the app resumes by itself when the device answers again) all show DISCONNECTED,
+/// and the port name is not shown. The status has a fixed width (an invisible copy of the longest text), so the mode buttons never move when it changes. The colours are blue and grey
+/// on purpose: green and red are reserved for in range and out of range. Every control has a tooltip, and a disabled control says why. Failures are shown as
 /// notices in plain words.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
@@ -104,7 +107,7 @@ const baudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
               [class.primary]="deviceMode() === m"
               [class.active]="connected() && deviceMode() === m"
               [attr.aria-pressed]="deviceMode() === m"
-              [disabled]="!connected() || busy() || deviceMode() === m"
+              [disabled]="!answering() || busy() || deviceMode() === m"
               (click)="setMode(m)"
             >
               {{ m }}
@@ -114,12 +117,11 @@ const baudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
       </div>
 
       <span class="status" [class]="'status ' + statusClass()" role="status" [title]="statusTitle()">
-        <span class="dot" aria-hidden="true"></span>{{ statusText() }}
+        <span class="label"><span class="dot" aria-hidden="true"></span>{{ statusText() }}</span>
+        <!-- Invisible copy of the longest text: it keeps the status the same width, so the mode buttons never move. -->
+        <span class="label ghost" aria-hidden="true"><span class="dot"></span>DISCONNECTED</span>
       </span>
     </div>
-    @if (message(); as m) {
-      <p class="field-error">{{ m }}</p>
-    }
   `,
   styles: `
     :host {
@@ -173,14 +175,22 @@ const baudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
       border-radius: var(--radius);
       box-shadow: var(--shadow);
     }
+    /* Block letters on the page itself: no pill, no border, no background. */
     .status {
+      display: inline-grid;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .label {
+      grid-area: 1 / 1;
+      justify-self: end;
       display: inline-flex;
       align-items: center;
       gap: 0.4rem;
-      padding: 0.2rem 0.6rem;
-      border-radius: 1rem;
-      border: 1px solid var(--border);
-      font-weight: 600;
+    }
+    .ghost {
+      visibility: hidden;
     }
     .dot {
       width: 0.6rem;
@@ -189,27 +199,10 @@ const baudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
       background: var(--muted);
     }
     .status.connected {
-      background: var(--accent-soft);
-      border-color: var(--accent);
       color: var(--accent);
     }
     .status.connected .dot {
       background: var(--accent);
-    }
-    .status.connecting {
-      color: var(--accent);
-    }
-    .status.connecting .dot {
-      background: var(--accent);
-      opacity: 0.6;
-    }
-    .status.error {
-      background: var(--warn-soft);
-      border-color: var(--warn);
-      color: var(--warn);
-    }
-    .status.error .dot {
-      background: var(--warn);
     }
     .mode {
       margin-left: auto;
@@ -243,8 +236,9 @@ export class ConnectionPanelComponent {
 
   private readonly status = this.live.connection;
   protected readonly connected = computed(() => this.status().state === 'Connected');
+  /** True when the port is open and the device answers; false while the device is silent (the status then says DISCONNECTED). */
+  protected readonly answering = computed(() => this.connected() && this.status().deviceAnswering);
   protected readonly deviceMode = computed(() => this.status().mode);
-  protected readonly message = computed(() => (this.status().state === 'Error' ? this.status().message : null));
 
   /** The ports to offer: the ports found, plus the chosen one if it is not found now. */
   protected readonly portOptions = computed(() => {
@@ -269,20 +263,12 @@ export class ConnectionPanelComponent {
     return 'Open the port and ask the device for its mode.';
   });
 
-  protected readonly statusText = computed(() => {
-    switch (this.status().state) {
-      case 'Connected':
-        return `Connected${this.status().portName ? ' to ' + this.status().portName : ''}`;
-      case 'Connecting':
-        return 'Connecting…';
-      case 'Error':
-        return 'Connection problem';
-      default:
-        return 'Disconnected';
-    }
-  });
+  // The status has two states only: Connected (the port is open and the device answers), or Disconnected for
+  // everything else (not connected yet, connecting, a connection problem, and a device that stopped answering
+  // while the port stays open). The port name is not shown; it is in Port Settings.
+  protected readonly statusText = computed(() => (this.answering() ? 'CONNECTED' : 'DISCONNECTED'));
 
-  protected readonly statusClass = computed(() => this.status().state.toLowerCase());
+  protected readonly statusClass = computed(() => (this.answering() ? 'connected' : 'disconnected'));
   protected readonly statusTitle = computed(() => this.status().message ?? 'The state of the connection to the device.');
 
   /// <summary>

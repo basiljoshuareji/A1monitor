@@ -14,7 +14,7 @@ namespace A1.Monitor.Infrastructure.Services;
 /// input and the reading of temperature and pressure.
 /// </summary>
 /// <remarks>
-/// Depends only on ISerialDevice and IDeviceProtocol, so the mock and the real
+/// Depends only on ISerialDevice and IDeviceProtocol, so a test double and the real
 /// port are interchangeable. The device is polled and never pushes readings,
 /// so there is exactly one command in flight at a time (a SemaphoreSlim). The
 /// reply to a command is the next ACK or RSP line, and every wait has a
@@ -45,7 +45,7 @@ public sealed class DeviceSessionService : IDisposable
     /// Creates the session. Nothing is opened until ConnectAsync is called.
     /// </summary>
     /// <returns>Nothing.</returns>
-    /// <param name="device">The serial device (mock or real).</param>
+    /// <param name="device">The serial device (the real port, or a test double).</param>
     /// <param name="protocol">The protocol that builds commands and parses replies.</param>
     /// <param name="settings">The settings service.</param>
     /// <param name="notifier">Sends live events to the UI.</param>
@@ -81,6 +81,9 @@ public sealed class DeviceSessionService : IDisposable
 
     /// <summary>Raised after a disconnect or a lost connection; handlers finish before DisconnectAsync returns.</summary>
     public event Func<Task>? Disconnected;
+
+    /// <summary>Raised when the device stops answering while the port stays open; handlers finish before MarkDeviceSilentAsync returns.</summary>
+    public event Func<Task>? DeviceStoppedAnswering;
 
     /// <summary>The current connection status.</summary>
     public ConnectionStatus Status
@@ -152,12 +155,7 @@ public sealed class DeviceSessionService : IDisposable
             try
             {
                 await _device.ConnectAsync(connection, cancellationToken);
-                mode = await ReadModeUnlockedAsync(cancellationToken);
-                if (mode == DeviceMode.Simulation)
-                {
-                    await ExpectAckUnlockedAsync(_protocol.FormatSetMode(DeviceMode.Runtime), cancellationToken);
-                    mode = DeviceMode.Runtime;
-                }
+                mode = await ReadModeAndEnsureRuntimeUnlockedAsync(cancellationToken);
             }
             catch (DeviceException ex)
             {
@@ -236,6 +234,96 @@ public sealed class DeviceSessionService : IDisposable
     }
 
     /// <summary>
+    /// Marks the device as not answering while the port stays open, for example when the simulator was disconnected on its side.
+    /// </summary>
+    /// <returns>A task that finishes when the browsers know and the DeviceStoppedAnswering handlers have run. Does nothing when not connected or already marked.</returns>
+    /// <Exceptions>
+    /// None.
+    /// </Exceptions>
+    /// <remarks>
+    /// The connection itself is kept (the port stays open and Disconnect still works), but the status says that the
+    /// device does not answer, so the UI shows DISCONNECTED. The real mode is not known any more, so it becomes Unknown
+    /// (this also drops the held simulation values). A virtual port pair or a cable that is still plugged in gives no
+    /// error when the other end goes away, so the acquisition loop calls this after several timeouts in a row (refusals and unclear lines do not count)
+    /// and then probes with TryRestoreDeviceAsync. The check and the change happen under the state lock, so a disconnect or a lost
+    /// connection that finished first is never overwritten.
+    /// </remarks>
+    public async Task MarkDeviceSilentAsync()
+    {
+        // The check and the change are one step under the state lock. A disconnect or a lost connection that finishes
+        // in between would otherwise be overwritten by Connected, and the loop would probe a closed port.
+        lock (_stateLock)
+        {
+            var before = _status;
+            if (before.State != ConnectionState.Connected || !before.DeviceAnswering)
+            {
+                return;
+            }
+
+            SetStatus(ConnectionState.Connected, DeviceMode.Unknown, before.PortName, "The device is not answering. Waiting for it to come back.", deviceAnswering: false);
+        }
+
+        _logger.Warning("The device stopped answering; waiting for it to come back.");
+        await PublishStatusAsync();
+        await RaiseAsync(DeviceStoppedAnswering);
+    }
+
+    /// <summary>
+    /// Checks whether a device that stopped answering is back, and if so takes up the connection again.
+    /// </summary>
+    /// <returns>True when the device answers (or never stopped); false when it is still silent or the connection is not open.</returns>
+    /// <param name="cancellationToken">Cancels the command.</param>
+    /// <Exceptions>
+    /// None for a silent device; OperationCanceledException when cancelled.
+    /// </Exceptions>
+    /// <remarks>
+    /// The probe is the same handshake as a connect: get mode, and when the device is in Simulation mode it is switched
+    /// to Runtime (Runtime is the mode after every connect). On success the status says that the device answers, the
+    /// mode is remembered and the browsers are told, so the UI shows CONNECTED again. A failure is not logged above
+    /// Debug level, because the loop probes once per cycle for as long as the device is silent.
+    /// </remarks>
+    public async Task<bool> TryRestoreDeviceAsync(CancellationToken cancellationToken = default)
+    {
+        DeviceMode mode;
+        await _exchangeLock.WaitAsync(cancellationToken);
+        try
+        {
+            var before = Status;
+            if (before.State != ConnectionState.Connected)
+            {
+                return false;
+            }
+
+            if (before.DeviceAnswering)
+            {
+                return true;
+            }
+
+            try
+            {
+                mode = await ReadModeAndEnsureRuntimeUnlockedAsync(cancellationToken);
+            }
+            catch (DeviceException ex)
+            {
+                _logger.Debug("The device still does not answer: {Message}", ex.Message);
+                return false;
+            }
+
+            SetStatus(ConnectionState.Connected, mode, before.PortName, null);
+        }
+        finally
+        {
+            _exchangeLock.Release();
+        }
+
+        _settings.RememberMode(mode);
+        _logger.Information("The device answers again; it runs in {Mode} mode.", mode);
+        await PublishStatusAsync();
+        await _notifier.ModeChangedAsync(mode);
+        return true;
+    }
+
+    /// <summary>
     /// Sets the device mode and reads it back (FR-MODE-01).
     /// </summary>
     /// <returns>A task that finishes when the device confirmed the new mode.</returns>
@@ -256,6 +344,7 @@ public sealed class DeviceSessionService : IDisposable
         try
         {
             EnsureConnected();
+            EnsureDeviceAnswering();
             await ExpectAckUnlockedAsync(_protocol.FormatSetMode(mode), cancellationToken);
             confirmed = await ReadModeUnlockedAsync(cancellationToken);
             SetStatus(ConnectionState.Connected, confirmed, Status.PortName, null);
@@ -296,6 +385,7 @@ public sealed class DeviceSessionService : IDisposable
         try
         {
             EnsureConnected();
+            EnsureDeviceAnswering();
             if (Status.Mode != DeviceMode.Simulation)
             {
                 throw new DeviceRejectedException(3);
@@ -368,6 +458,21 @@ public sealed class DeviceSessionService : IDisposable
     }
 
     /// <summary>
+    /// Refuses a command that changes the device while the device does not answer.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>
+    /// DeviceException when the device stopped answering.
+    /// </Exceptions>
+    private void EnsureDeviceAnswering()
+    {
+        if (!Status.DeviceAnswering)
+        {
+            throw new DeviceException("The device is not answering. Please wait until it is connected again.");
+        }
+    }
+
+    /// <summary>
     /// Checks that a connection exists before a command is sent.
     /// </summary>
     /// <returns>Nothing.</returns>
@@ -406,6 +511,30 @@ public sealed class DeviceSessionService : IDisposable
         }
 
         throw ToFailure(command, reply);
+    }
+
+    /// <summary>
+    /// Reads the device's mode and, when it is still in Simulation mode, switches it to Runtime.
+    /// </summary>
+    /// <returns>The mode after the exchange: Runtime, or whatever else the device reported.</returns>
+    /// <param name="cancellationToken">Cancels the commands.</param>
+    /// <Exceptions>
+    /// DeviceNotConnectedException, DeviceTimeoutException, DeviceRejectedException or DeviceProtocolException.
+    /// </Exceptions>
+    /// <remarks>
+    /// The caller holds the exchange lock. Used after a connect and when a silent device answers again
+    /// (Runtime is the mode after every connect).
+    /// </remarks>
+    private async Task<DeviceMode> ReadModeAndEnsureRuntimeUnlockedAsync(CancellationToken cancellationToken)
+    {
+        var mode = await ReadModeUnlockedAsync(cancellationToken);
+        if (mode == DeviceMode.Simulation)
+        {
+            await ExpectAckUnlockedAsync(_protocol.FormatSetMode(DeviceMode.Runtime), cancellationToken);
+            mode = DeviceMode.Runtime;
+        }
+
+        return mode;
     }
 
     /// <summary>
@@ -640,9 +769,18 @@ public sealed class DeviceSessionService : IDisposable
     /// <Exceptions>
     /// None; a failing handler is logged and the next handler still runs.
     /// </Exceptions>
-    private async Task RaiseDisconnectedAsync()
+    private Task RaiseDisconnectedAsync() => RaiseAsync(Disconnected);
+
+    /// <summary>
+    /// Calls the handlers of an event one after the other and waits for each.
+    /// </summary>
+    /// <returns>A task that finishes when every handler has finished.</returns>
+    /// <param name="handlers">The event's handlers; null when nobody listens.</param>
+    /// <Exceptions>
+    /// None; a failing handler is logged and the next handler still runs.
+    /// </Exceptions>
+    private async Task RaiseAsync(Func<Task>? handlers)
     {
-        var handlers = Disconnected;
         if (handlers is null)
         {
             return;
@@ -669,6 +807,7 @@ public sealed class DeviceSessionService : IDisposable
     /// <param name="mode">The device mode; Unknown when not known.</param>
     /// <param name="port">The port name; an empty or blank name is stored as null.</param>
     /// <param name="message">A friendly message for the user, for example after an error; null when there is none.</param>
+    /// <param name="deviceAnswering">False while the port is open but the device does not answer.</param>
     /// <Exceptions>
     /// None.
     /// </Exceptions>
@@ -676,11 +815,11 @@ public sealed class DeviceSessionService : IDisposable
     /// Takes the state lock. Any mode other than Simulation also clears the held simulation values.
     /// The status is not published here; the caller does that.
     /// </remarks>
-    private void SetStatus(ConnectionState state, DeviceMode mode, string? port, string? message)
+    private void SetStatus(ConnectionState state, DeviceMode mode, string? port, string? message, bool deviceAnswering = true)
     {
         lock (_stateLock)
         {
-            _status = new ConnectionStatus(state, mode, string.IsNullOrWhiteSpace(port) ? null : port, message);
+            _status = new ConnectionStatus(state, mode, string.IsNullOrWhiteSpace(port) ? null : port, message, deviceAnswering);
             if (mode != DeviceMode.Simulation)
             {
                 _heldSimulation = null;

@@ -34,6 +34,7 @@ describe('LiveDataService and ApiService', () => {
     temperature: 25,
     pressure: 650,
     mode: 'Runtime',
+    manualValues: false,
     temperatureInRange: true,
     pressureInRange: true,
     tempLow: 15,
@@ -64,7 +65,7 @@ describe('LiveDataService and ApiService', () => {
   it('is not stale before any reading and when disconnected', () => {
     expect(live.stale()).toBe(false);
 
-    live.connection.set({ state: 'Disconnected', mode: 'Unknown', portName: null, message: null });
+    live.connection.set({ state: 'Disconnected', mode: 'Unknown', portName: null, message: null, deviceAnswering: true });
     live.latest.set(sample('2026-12-02T09:00:00Z'));
     live.now.set(Date.parse('2026-12-02T09:10:00Z'));
 
@@ -72,7 +73,7 @@ describe('LiveDataService and ApiService', () => {
   });
 
   it('is stale when no reading arrived for three acquisition intervals while connected', () => {
-    live.connection.set({ state: 'Connected', mode: 'Runtime', portName: 'COM15', message: null });
+    live.connection.set({ state: 'Connected', mode: 'Runtime', portName: 'COM15', message: null, deviceAnswering: true });
     live.settings.set(settings(1));
     live.latest.set(sample('2026-12-02T09:00:00Z'));
 
@@ -84,7 +85,7 @@ describe('LiveDataService and ApiService', () => {
   });
 
   it('waits longer before it is stale when the rate is slower', () => {
-    live.connection.set({ state: 'Connected', mode: 'Runtime', portName: 'COM15', message: null });
+    live.connection.set({ state: 'Connected', mode: 'Runtime', portName: 'COM15', message: null, deviceAnswering: true });
     live.settings.set(settings(5));
     live.latest.set(sample('2026-12-02T09:00:00Z'));
 
@@ -155,6 +156,56 @@ describe('LiveDataService and ApiService', () => {
     ['a', 'b', 'c', 'd', 'e'].forEach((m) => live.addNotice('Warning', m));
     expect(live.notices()).toHaveLength(4);
     expect(live.notices().map((n) => n.message)).toEqual(['b', 'c', 'd', 'e']);
+  });
+
+  it('drops the newest reading when the device stops answering, although the port stays open', () => {
+    live.onSample(sample('2026-12-04T08:00:00Z'));
+
+    live.onConnectionState({ state: 'Connected', mode: 'Unknown', portName: 'COM15', message: 'The device is not answering.', deviceAnswering: false });
+
+    expect(live.latest()).toBeNull();
+    expect(live.connection().state).toBe('Connected');
+    expect(live.connection().deviceAnswering).toBe(false);
+  });
+
+  it('keeps the newest reading while the device answers, and drops it when the device is disconnected', () => {
+    live.onSample(sample('2026-12-04T08:00:00Z'));
+    live.onConnectionState({ state: 'Connected', mode: 'Runtime', portName: 'COM15', message: null, deviceAnswering: true });
+
+    expect(live.latest()).not.toBeNull();
+
+    live.onConnectionState({ state: 'Disconnected', mode: 'Unknown', portName: 'COM15', message: null, deviceAnswering: true });
+
+    expect(live.latest()).toBeNull();
+  });
+
+  it('tells when the port is open but the device does not answer', () => {
+    live.connection.set({ state: 'Connected', mode: 'Runtime', portName: 'COM15', message: null, deviceAnswering: true });
+    expect(live.deviceNotAnswering()).toBe(false);
+
+    live.connection.set({ state: 'Connected', mode: 'Unknown', portName: 'COM15', message: null, deviceAnswering: false });
+    expect(live.deviceNotAnswering()).toBe(true);
+
+    live.connection.set({ state: 'Disconnected', mode: 'Unknown', portName: 'COM15', message: null, deviceAnswering: false });
+    expect(live.deviceNotAnswering()).toBe(false);
+  });
+
+  it('shows errors as pop-ups and warnings and information as banners', () => {
+    live.addNotice('Error', 'The device did not answer in time.');
+    live.addNotice('Warning', 'The database is not available.');
+    live.addNotice('Info', 'The database is available again.');
+
+    expect(live.popups().map((n) => n.message)).toEqual(['The device did not answer in time.']);
+    expect(live.banners().map((n) => n.message)).toEqual(['The database is not available.', 'The database is available again.']);
+  });
+
+  it('shows a connection problem as one error pop-up, even when the failed button press reports the same text', () => {
+    const text = 'The device did not answer in time. Please check the cable and the connection settings.';
+
+    live.onConnectionState({ state: 'Error', mode: 'Unknown', portName: 'COM15', message: text, deviceAnswering: true });
+    live.addNotice('Error', text);
+
+    expect(live.popups().map((n) => n.message)).toEqual([text]);
   });
 
   it('removes a dismissed notice', () => {

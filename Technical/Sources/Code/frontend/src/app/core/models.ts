@@ -24,6 +24,8 @@ export interface ConnectionStatus {
   mode: DeviceMode;
   portName: string | null;
   message: string | null;
+  /** False while the port is open (state Connected) but the device does not answer, for example after it was disconnected on its side. */
+  deviceAnswering: boolean;
 }
 
 /** One reading of temperature and pressure with the limits that applied at that time. */
@@ -33,6 +35,8 @@ export interface Sample {
   temperature: number;
   pressure: number;
   mode: DeviceMode;
+  /** True while the user's manual simulation values were in use (from Set in Simulation mode until Runtime mode). */
+  manualValues: boolean;
   temperatureInRange: boolean;
   pressureInRange: boolean;
   tempLow: number;
@@ -121,6 +125,8 @@ export interface ArchivePoint {
   tempHigh: number;
   presLow: number;
   presHigh: number;
+  /** True when any sample of the point was taken while the user's manual simulation values were in use. */
+  simulation: boolean;
 }
 
 export interface ArchiveResult {

@@ -8,7 +8,7 @@
 
 1. **The day is a target, not a gate.** When a phase finishes early we start the next one at once. Time saved is kept for code review and for learning the code.
 2. **Every phase ends with a push to GitLab** (commit and a tag, for example `phase-1`). Since 02-Dec `main` on the new repository is protected: push to the branch `basil-restructure` (`git push origin main:basil-restructure`); the supervisor merges it into `main`.
-3. **Simulator.** The simulator and the CLI document arrived on 02-Dec. The serial protocol lives in a single adapter (`ISerialDevice` plus `IDeviceProtocol`). `MockDevice` is used first and speaks the same CLI, and `SerialPortDevice` is verified against the simulator in **Phase 5** (it needs the HHD virtual COM pair).
+3. **Simulator.** The simulator and the CLI document arrived on 02-Dec. The serial protocol lives in a single adapter (`ISerialDevice` plus `IDeviceProtocol`). `MockDevice` was used first and speaks the same CLI (removed from the application on 04-Dec-2026; it is now only a test double), and `SerialPortDevice` was verified against the simulator in **Phase 5** (it needs the HHD virtual COM pair).
 4. Every C# file uses the class and function header templates from the PDF (Appendix 1). Serilog is the only logging framework.
 5. Unit tests (MSTest) are written together with the code from Phase 2 onward, and completed in Phase 7.
 

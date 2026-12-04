@@ -70,7 +70,7 @@ public class AcquisitionServiceTests
         {
             DatabaseTimeout = TimeSpan.FromMilliseconds(100),
             DatabaseRetryInterval = TimeSpan.FromSeconds(10),
-            FailuresBeforeNotice = 2,
+            FailuresBeforeNoAnswer = 3,
         };
         return new AcquisitionService(session, _settings, _engine, _samples, _alarms, _notifier, _live, Logger, _clock, options);
     }
@@ -196,6 +196,24 @@ public class AcquisitionServiceTests
         Assert.AreEqual(30.0, _notifier.Samples.Last().Temperature, 1e-9);
         Assert.IsNotNull(_alarms.Rows.Single().EndUtc);
         Assert.IsEmpty(_live.Snapshot().ActiveAlarms);
+    }
+
+    /// <summary>The samples are marked from the moment the user presses Set until Runtime mode is chosen, not from the moment Simulation mode is chosen (they give the Simulation start and end lines).</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task ManualValuesFlag_StartsAtSet_AndEndsAtRuntime()
+    {
+        await ConnectInSimulationAsync();
+        Assert.IsTrue(await _service.PollOnceAsync());
+        await PollWithAsync(30, 700);
+        await PollWithAsync(31, 710);
+        await _session.SetModeAsync(DeviceMode.Runtime);
+        Assert.IsTrue(await _service.PollOnceAsync());
+
+        var expected = new[] { false, true, true, false };
+        CollectionAssert.AreEqual(expected, _samples.Stored.Select(s => s.ManualValues).ToArray(), "The saved rows.");
+        CollectionAssert.AreEqual(expected, _notifier.Samples.Select(s => s.ManualValues).ToArray(), "The live samples.");
     }
 
     /// <summary>Switching to Runtime mode releases the held values: the next sample is the device's own.</summary>
@@ -422,38 +440,107 @@ public class AcquisitionServiceTests
         Assert.IsFalse(_live.Snapshot().DatabaseAvailable);
     }
 
-    /// <summary>A bad reading is skipped and counted; after several in a row the user is told once; a good reading resets it (FR-ACQ-05).</summary>
+    /// <summary>The replies of a healthy device in Runtime mode.</summary>
+    /// <returns>The reply lines for the command.</returns>
+    /// <param name="command">The command line that the device received.</param>
+    /// <Exceptions>None.</Exceptions>
+    private static string[] HealthyReplies(string command) => command switch
+    {
+        "get mode" => new[] { "RSP RUNTIME" },
+        "get temperature C" => new[] { "RSP 25.00 C" },
+        "get pressure mbar" => new[] { "RSP 650.00 hPa" },
+        _ => new[] { "ACK 0" },
+    };
+
+    /// <summary>A bad reading is skipped and counted; after several in a row the device counts as not answering, the connection stays open, and the loop resumes by itself when the device is back (FR-ACQ-05).</summary>
     /// <returns>Nothing.</returns>
     /// <Exceptions>None.</Exceptions>
     [TestMethod]
-    public async Task BadReadings_AreSkippedAndReportedOnce()
+    public async Task ASilentDevice_IsMarkedNotAnswering_AndTheLoopResumesWhenItIsBack()
     {
-        var device = new ScriptedDevice
-        {
-            Responder = command => command == "get mode" ? new[] { "RSP RUNTIME" } : Array.Empty<string>(),
-        };
+        var silent = false;
+        var device = new ScriptedDevice { Responder = command => silent ? Array.Empty<string>() : HealthyReplies(command) };
         var session = new DeviceSessionService(device, new CliProtocol(), _settings, _notifier, Logger, TimeSpan.FromMilliseconds(60));
         var service = Create(session);
         await session.ConnectAsync(null);
+        silent = true;
 
         await service.RunCycleAsync(CancellationToken.None);
-        Assert.IsEmpty(_notifier.Notices, "One bad reading is not worth a message.");
         await service.RunCycleAsync(CancellationToken.None);
+        Assert.IsTrue(session.Status.DeviceAnswering, "A few bad readings are not enough.");
         await service.RunCycleAsync(CancellationToken.None);
 
-        Assert.HasCount(1, _notifier.Notices);
-        StringAssert.Contains(_notifier.Notices[0].Message, "not answering");
+        Assert.AreEqual(ConnectionState.Connected, session.Status.State, "The connection stays open.");
+        Assert.IsFalse(session.Status.DeviceAnswering);
+        Assert.AreEqual(DeviceMode.Unknown, session.Status.Mode);
+        Assert.IsFalse(_notifier.Statuses.Last().DeviceAnswering, "The browsers are told.");
+        Assert.IsEmpty(_notifier.Notices, "The status says it; there is no notice.");
         Assert.IsEmpty(_samples.Stored);
-        Assert.AreEqual(ConnectionState.Connected, session.Status.State, "A bad reading does not close the connection.");
 
-        device.Responder = command => command switch
-        {
-            "get temperature C" => new[] { "RSP 25.00 C" },
-            "get pressure mbar" => new[] { "RSP 650.00 hPa" },
-            _ => new[] { "ACK 0" },
-        };
+        var statusCount = _notifier.Statuses.Count;
+        Assert.IsFalse(await service.PollOnceAsync(), "While silent the loop only probes.");
+        Assert.IsFalse(session.Status.DeviceAnswering);
+        Assert.HasCount(statusCount, _notifier.Statuses);
+
+        silent = false;
         await service.RunCycleAsync(CancellationToken.None);
-        Assert.HasCount(1, _samples.Stored);
+
+        Assert.IsTrue(session.Status.DeviceAnswering, "The device is back.");
+        Assert.AreEqual(DeviceMode.Runtime, session.Status.Mode);
+        Assert.IsTrue(_notifier.Statuses.Last().DeviceAnswering);
+        Assert.HasCount(1, _samples.Stored, "The cycle that found the device again also read the values.");
+    }
+
+    /// <summary>A device that answers with refusals or lines that are not understood is alive: it never counts as not answering, and the held simulation values stay.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task ARefusingDevice_IsNotMarkedNotAnswering_AndKeepsTheHeldSimulation()
+    {
+        var mode = "RUNTIME";
+        var reply = "ok";
+        var device = new ScriptedDevice
+        {
+            Responder = command => command switch
+            {
+                "set simulationMode" => Switch("SIMULATION"),
+                "set runtimeMode" => Switch("RUNTIME"),
+                "get mode" => new[] { "RSP " + mode },
+                "get temperature C" or "get pressure mbar" when reply == "refuse" => new[] { "ACK 3" },
+                "get temperature C" or "get pressure mbar" when reply == "garble" => new[] { "RSP ???" },
+                "get temperature C" => new[] { "RSP 25.00 C" },
+                "get pressure mbar" => new[] { "RSP 650.00 hPa" },
+                _ => new[] { "ACK 0" },
+            },
+        };
+        string[] Switch(string newMode)
+        {
+            mode = newMode;
+            return new[] { "ACK 0" };
+        }
+
+        var session = new DeviceSessionService(device, new CliProtocol(), _settings, _notifier, Logger, TimeSpan.FromMilliseconds(60));
+        var service = Create(session);
+        await session.ConnectAsync(null);
+        await session.SetModeAsync(DeviceMode.Simulation);
+        await session.SendSimulationInputAsync(30, 700);
+
+        reply = "refuse";
+        for (var i = 0; i < 4; i++)
+        {
+            await service.RunCycleAsync(CancellationToken.None);
+        }
+
+        reply = "garble";
+        for (var i = 0; i < 4; i++)
+        {
+            await service.RunCycleAsync(CancellationToken.None);
+        }
+
+        Assert.IsTrue(session.Status.DeviceAnswering, "Refusals and unclear lines are not silence (the limit is 3 in a row).");
+        Assert.AreEqual(DeviceMode.Simulation, session.Status.Mode);
+        Assert.AreEqual(new SimulationValues(30, 700), session.HeldSimulation);
+        Assert.AreEqual(ConnectionState.Connected, session.Status.State);
     }
 
     /// <summary>A cycle never throws, even when the device vanished between the check and the read.</summary>

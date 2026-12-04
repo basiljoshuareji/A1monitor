@@ -19,7 +19,7 @@ vi.mock('echarts/core', () => ({
   }),
 }));
 vi.mock('echarts/charts', () => ({ LineChart: {} }));
-vi.mock('echarts/components', () => ({ DataZoomInsideComponent: {}, GridComponent: {}, MarkLineComponent: {}, TooltipComponent: {} }));
+vi.mock('echarts/components', () => ({ DataZoomInsideComponent: {}, GridComponent: {}, MarkAreaComponent: {}, MarkLineComponent: {}, TooltipComponent: {} }));
 vi.mock('echarts/renderers', () => ({ CanvasRenderer: {} }));
 
 //////////////////////////////////////////////////////////////////////////
@@ -38,9 +38,17 @@ describe('MonitorChartComponent', () => {
   const green = '#118833';
   const red = '#cc2233';
   const grey = '#667788';
+  const shade = 'rgba(10, 20, 30, 0.1)';
   const point = (time: number, value: number, ok: boolean): DisplayPoint => ({ time, value, ok });
 
-  type Series = { name: string; lineStyle: { color: string; type?: string }; data: unknown[]; markLine?: { data: { yAxis: number }[]; lineStyle: { color: string } } };
+  type MarkItem = { yAxis?: number; xAxis?: number };
+  type Series = {
+    name: string;
+    lineStyle: { color: string; type?: string };
+    data: unknown[];
+    markLine?: { data: MarkItem[]; lineStyle: { color: string } };
+    markArea?: { data: MarkItem[][]; itemStyle: { color: string }; label: { show: boolean } };
+  };
 
   /// <summary>Makes the chart with the given inputs and returns the options of the last drawing.</summary>
   /// <returns>The options that were given to the fake chart.</returns>
@@ -66,11 +74,13 @@ describe('MonitorChartComponent', () => {
     document.documentElement.style.setProperty('--ok', green);
     document.documentElement.style.setProperty('--bad', red);
     document.documentElement.style.setProperty('--muted', grey);
+    document.documentElement.style.setProperty('--simulation-shade', shade);
     vi.stubGlobal('ResizeObserver', class { observe = () => undefined; disconnect = () => undefined; });
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    document.documentElement.style.removeProperty('--simulation-shade');
     document.documentElement.style.removeProperty('--ok');
     document.documentElement.style.removeProperty('--bad');
     document.documentElement.style.removeProperty('--muted');
@@ -105,6 +115,39 @@ describe('MonitorChartComponent', () => {
     expect(limits?.markLine?.lineStyle.color).toBe(grey);
     expect(limits?.markLine?.lineStyle.color).not.toBe(green);
     expect(limits?.markLine?.lineStyle.color).not.toBe(red);
+  });
+
+  it('shades each simulation area from its start to its end, with a neutral colour and no text', async () => {
+    const option = await render({
+      points: [point(1000, 25, true)],
+      low: 15,
+      high: 50,
+      modeAreas: [{ from: 2000, to: 6000 }, { from: 8000, to: 9000 }],
+    });
+    const limits = option.series.find((s) => s.name === 'Limits');
+
+    expect(limits?.markArea?.data.map((pair) => pair.map((d) => d.xAxis))).toEqual([[2000, 6000], [8000, 9000]]);
+    expect(limits?.markArea?.itemStyle.color).toBe(shade);
+    expect(limits?.markArea?.itemStyle.color).not.toBe(green);
+    expect(limits?.markArea?.itemStyle.color).not.toBe(red);
+    expect(limits?.markArea?.label.show).toBe(false);
+  });
+
+  it('draws no vertical simulation lines any more: the threshold lines are the only lines', async () => {
+    const option = await render({ points: [point(1000, 25, true)], low: 15, high: 50, modeAreas: [{ from: 2000, to: 6000 }] });
+    const data = option.series.find((s) => s.name === 'Limits')?.markLine?.data ?? [];
+
+    expect(data.map((d) => d.xAxis)).toEqual([undefined, undefined]);
+    expect(data.map((d) => d.yAxis)).toEqual([15, 50]);
+  });
+
+  it('shades the simulation area also when the limits are drawn as steps, and draws no area without a simulation', async () => {
+    const steps = [{ time: 0, low: 15, high: 50 }];
+    const shaded = await render({ points: [point(1000, 25, true)], limitSteps: steps, modeAreas: [{ from: 2000, to: 6000 }] });
+    const plain = await render({ points: [point(1000, 25, true)], limitSteps: steps });
+
+    expect(shaded.series.find((s) => s.name === 'Limits')?.markArea?.data).toHaveLength(1);
+    expect(plain.series.find((s) => s.name === 'Limits')?.markArea?.data).toEqual([]);
   });
 
   it('draws limits that changed inside the range as two dashed step lines instead of two plain lines', async () => {

@@ -10,9 +10,9 @@ namespace A1.Monitor.Core.Device;
 /// Lines go in and out without their terminator: the implementation adds
 /// the terminator when sending (CR for the real CLI) and removes it when
 /// receiving. Everything above this interface talks in whole lines and does
-/// not know whether the other end is a real port or the MockDevice.
-/// LineReceived can be raised on a background thread, and for the mock it is
-/// raised before SendLineAsync returns, so handlers must be re-entrant safe.
+/// not know what is behind it (the real port, or a test double in the tests).
+/// LineReceived can be raised on a background thread, and a test double may raise it
+/// before SendLineAsync returns, so handlers must be re-entrant safe.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
 public interface ISerialDevice : IDisposable
@@ -53,7 +53,7 @@ public interface ISerialDevice : IDisposable
     /// <param name="line">The line without terminator. It must come from IDeviceProtocol.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <Exceptions>
-    /// DeviceNotConnectedException (or InvalidOperationException for the mock) when not connected. DeviceException when the write fails because the port was lost.
+    /// DeviceNotConnectedException when not connected. DeviceException when the write fails because the port was lost.
     /// </Exceptions>
     Task SendLineAsync(string line, CancellationToken cancellationToken = default);
 }

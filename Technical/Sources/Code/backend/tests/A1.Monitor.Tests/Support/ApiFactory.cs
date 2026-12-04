@@ -17,7 +17,7 @@ namespace A1.Monitor.Tests.Support;
 /// <remarks>
 /// The "Testing" environment skips the database migration, and Acquisition:Enabled=false switches the
 /// loop off, so a test decides when a reading is taken. Everything else is the real wiring from
-/// Program.cs: controllers, SignalR, the error handler, the services and the mock device.
+/// Program.cs: controllers, SignalR, the error handler, the services. Only the serial port is swapped for the mock device.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
 internal sealed class ApiFactory : WebApplicationFactory<Program>
@@ -44,9 +44,11 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Monitor", "Server=unused;Database=unused");
         builder.UseSetting("Acquisition:Enabled", "false");
         builder.UseSetting("Settings:Path", SettingsPath);
-        builder.UseSetting("Device:Type", "Mock");
         builder.ConfigureTestServices(services =>
         {
+            // The tests never open a real serial port: the mock device replaces SerialPortDevice.
+            services.RemoveAll<ISerialDevice>();
+            services.AddSingleton<ISerialDevice>(sp => new MockDevice(sp.GetRequiredService<Serilog.ILogger>()));
             services.RemoveAll<IDbContextFactory<MonitorDbContext>>();
             services.AddSingleton<IDbContextFactory<MonitorDbContext>>(Db);
             services.RemoveAll<IPortLister>();

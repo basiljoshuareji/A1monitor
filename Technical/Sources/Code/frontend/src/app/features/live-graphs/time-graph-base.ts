@@ -1,6 +1,7 @@
 import { Directive, computed, inject, signal } from '@angular/core';
-import { decimate } from '../../core/decimate';
+import { decimate, gapForRate } from '../../core/decimate';
 import { LiveDataService } from '../../core/live-data.service';
+import { modeAreas } from '../../core/mode-areas';
 import { windowLabel } from '../../core/window-label';
 import { ViewRange, clampRange, followToleranceMs, liveSpan, zoomAround, zoomedRange } from '../../core/zoom';
 import { ZoomRequest } from './monitor-chart.component';
@@ -23,8 +24,8 @@ type ZoomState = { windowMinutes: number } & ({ kind: 'live'; spanMs: number } |
 /// A card shows a title, its own "Show the last" window choice, its own zoom buttons and one time graph. The base holds everything the
 /// two cards have in common: the zoom state of this graph alone (the buttons, the mouse wheel and
 /// dragging only change the graph they belong to), the time range that follows from it, the
-/// reduced points of the quantity (read from the sample buffer in LiveDataService) and the two
-/// limits from the saved settings. Each card has its own window (the last 30 minutes, 1 hour or 3 hours),
+/// reduced points of the quantity (read from the sample buffer in LiveDataService), the two
+/// limits from the saved settings and the times where Simulation mode starts and ends (a vertical line each). Each card has its own window (the last 30 minutes, 1 hour or 3 hours),
 /// saved in the settings, so the two graphs can show different windows. Without zoom a card shows its
 /// window and slides along with the clock. The buttons, and the wheel with the cursor at the right edge, zoom live:
 /// only the length of the visible span changes, the right edge stays at "now" and keeps sliding,
@@ -84,7 +85,14 @@ export abstract class TimeGraphBase {
   protected readonly points = computed(() => {
     this.live.bufferVersion();
     const { from, to } = this.range();
-    return decimate(this.live.buffer, this.quantity, from, to, pointBudget);
+    return decimate(this.live.buffer, this.quantity, from, to, pointBudget, gapForRate(this.live.settings()?.acquisitionRateSeconds ?? 1));
+  });
+
+  /** The time ranges of the simulation inside the range; the chart shades each with a slightly darker area. */
+  protected readonly modeAreas = computed(() => {
+    this.live.bufferVersion();
+    const { from, to } = this.range();
+    return modeAreas(this.live.buffer, from, to);
   });
 
   /** The low limit of the quantity, or null before the settings are loaded. */

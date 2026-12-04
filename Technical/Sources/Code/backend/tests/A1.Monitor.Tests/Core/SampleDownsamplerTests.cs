@@ -27,11 +27,13 @@ public class SampleDownsamplerTests
     /// <param name="pressureOk">The stored flag that tells if the pressure was in range.</param>
     /// <param name="tempLow">The low temperature limit stored on the sample.</param>
     /// <param name="tempHigh">The high temperature limit stored on the sample.</param>
+    /// <param name="manualValues">True when the manual simulation values were in use at that time.</param>
     /// <Exceptions>None.</Exceptions>
-    private static Sample Make(int seconds, double temperature = 25, double pressure = 650, bool temperatureOk = true, bool pressureOk = true, double tempLow = 15, double tempHigh = 50)
+    private static Sample Make(int seconds, double temperature = 25, double pressure = 650, bool temperatureOk = true, bool pressureOk = true, double tempLow = 15, double tempHigh = 50, bool manualValues = false)
     {
         return new Sample
         {
+            ManualValues = manualValues,
             TimestampUtc = T0.AddSeconds(seconds),
             Temperature = temperature,
             Pressure = pressure,
@@ -232,6 +234,42 @@ public class SampleDownsamplerTests
         Assert.IsGreaterThan(1, wide.Max(p => p.Count));
         Assert.IsLessThan(wide.Max(p => p.Count), narrow.Max(p => p.Count));
         Assert.IsLessThanOrEqualTo(6, narrow.Max(p => p.Count));
+    }
+
+    /// <summary>A single sample keeps its flag: a sample taken while manual values were in use is marked, the others are not.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public void SingleSamples_KeepTheirManualValuesFlag()
+    {
+        var points = Run(new[] { Make(0), Make(1, manualValues: true), Make(2) }, 100);
+
+        CollectionAssert.AreEqual(new[] { false, true, false }, points.Select(p => p.Simulation).ToArray());
+    }
+
+    /// <summary>A bucket is marked as Simulation when any of its samples was taken while manual values were in use, so the start is never lost.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public void Bucket_IsSimulation_WhenAnySampleIs()
+    {
+        var all = Enumerable.Range(0, 1000).Select(i => Make(i, manualValues: i == 500)).ToList();
+
+        var points = Run(all, 10);
+
+        Assert.AreEqual(1, points.Count(p => p.Simulation));
+        Assert.IsGreaterThan(1, points.Single(p => p.Simulation).Count);
+    }
+
+    /// <summary>A bucket of ordinary samples is not marked.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public void Bucket_IsNotSimulation_WhenNoSampleUsedManualValues()
+    {
+        var all = Enumerable.Range(0, 1000).Select(i => Make(i)).ToList();
+
+        Assert.IsFalse(Run(all, 10).Any(p => p.Simulation));
     }
 
     /// <summary>Bad arguments are refused.</summary>

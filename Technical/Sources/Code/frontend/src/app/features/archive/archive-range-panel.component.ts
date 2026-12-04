@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { earliestStart, fromLocalInput, quickRanges, toLocalInput, validateRange } from '../../core/archive-range';
 import { LiveDataService } from '../../core/live-data.service';
 import { ArchiveStateService, ThresholdChoice } from './archive-state.service';
+import { DateTimePickerComponent } from './date-time-picker.component';
 
 //////////////////////////////////////////////////////////////////////////
 /// <summary>
@@ -19,6 +20,7 @@ import { ArchiveStateService, ThresholdChoice } from './archive-state.service';
 @Component({
   selector: 'app-archive-range-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DateTimePickerComponent],
   template: `
     <section class="card" aria-label="Archive range">
       <h2>Archive</h2>
@@ -26,13 +28,13 @@ import { ArchiveStateService, ThresholdChoice } from './archive-state.service';
       <div class="row field">
         <label title="The start of the range, in your local time. It cannot be before 1 December 2026."
           >From
-          <input type="datetime-local" [min]="earliest" [max]="latest()" [value]="state.fromText()" (input)="state.fromText.set(read($event))" [class.invalid]="state.rangeErrors().length > 0" />
+          <app-date-time-picker label="From" [min]="earliest" [max]="latest()" [value]="state.fromText()" (valueChange)="state.fromText.set(read($event))" [invalid]="state.rangeErrors().length > 0" />
         </label>
       </div>
       <div class="row field">
         <label title="The end of the range, in your local time. It cannot be later than the current moment."
           >To
-          <input type="datetime-local" [min]="earliest" [max]="latest()" [value]="state.toText()" (input)="state.toText.set(readEnd($event))" [class.invalid]="state.rangeErrors().length > 0" />
+          <app-date-time-picker label="To" [min]="earliest" [max]="latest()" [value]="state.toText()" (valueChange)="state.toText.set(readEnd($event))" [invalid]="state.rangeErrors().length > 0" />
         </label>
       </div>
       <div class="row">
@@ -94,40 +96,38 @@ export class ArchiveRangePanelComponent {
   protected readonly state = inject(ArchiveStateService);
   protected readonly quickRanges = quickRanges;
 
-  /** The earliest date that the fields accept, as the text of a datetime-local field. */
+  /** The earliest date that the fields accept, as the text of a date and time field. */
   protected readonly earliest = toLocalInput(earliestStart);
 
   private readonly live = inject(LiveDataService);
-  /** The latest date and time that the fields accept: the current moment (it follows the clock), as the text of a datetime-local field. */
+  /** The latest date and time that the fields accept: the current moment (it follows the clock), as the text of a date and time field. */
   protected readonly latest = computed(() => toLocalInput(new Date(this.live.now())));
 
   /// <summary>
-  /// Reads the text of an input event and clears the old messages.
+  /// Takes the text that a date picker reports and clears the old messages.
   /// </summary>
-  /// <returns>The text of the input.</returns>
-  /// <param name="event">The input event.</param>
+  /// <returns>The text of the field.</returns>
+  /// <param name="text">The text from the picker, "YYYY-MM-DDTHH:mm" or what the user typed.</param>
   /// <Exceptions>None.</Exceptions>
-  protected read(event: Event): string {
+  protected read(text: string): string {
     this.state.rangeErrors.set([]);
     this.state.serverErrors.set([]);
-    return (event.target as HTMLInputElement).value;
+    return text;
   }
 
   /// <summary>
-  /// Reads the text of the "To" field. An end that is later than the current moment is not kept: the
+  /// Takes the text of the "To" field. An end that is later than the current moment is not kept: the
   /// field goes back to the current time at once and a message says so.
   /// </summary>
   /// <returns>The text of the field, or the current time when the typed end was in the future.</returns>
-  /// <param name="event">The input event of the "To" field.</param>
+  /// <param name="typed">The text from the "To" picker.</param>
   /// <Exceptions>None.</Exceptions>
-  protected readEnd(event: Event): string {
-    const text = this.read(event);
+  protected readEnd(typed: string): string {
+    const text = this.read(typed);
     const end = fromLocalInput(text);
     if (end !== null && end.getTime() > Date.now()) {
-      const current = toLocalInput(new Date());
-      (event.target as HTMLInputElement).value = current;
       this.state.rangeErrors.set(['The end date and time cannot be in the future. It was set to the current time.']);
-      return current;
+      return toLocalInput(new Date());
     }
     return text;
   }

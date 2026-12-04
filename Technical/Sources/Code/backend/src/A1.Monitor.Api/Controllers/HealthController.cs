@@ -22,7 +22,6 @@ public sealed class HealthController : ControllerBase
 {
     private readonly IDbContextFactory<MonitorDbContext> _factory;
     private readonly ISettingsStore _store;
-    private readonly IConfiguration _configuration;
     private readonly ILogger _logger;
 
     /// <summary>
@@ -31,14 +30,12 @@ public sealed class HealthController : ControllerBase
     /// <returns>Nothing.</returns>
     /// <param name="factory">Makes database contexts.</param>
     /// <param name="store">The settings store, for the file path.</param>
-    /// <param name="configuration">The host configuration, for the device type.</param>
     /// <param name="logger">The Serilog logger.</param>
     /// <Exceptions>None.</Exceptions>
-    public HealthController(IDbContextFactory<MonitorDbContext> factory, ISettingsStore store, IConfiguration configuration, ILogger logger)
+    public HealthController(IDbContextFactory<MonitorDbContext> factory, ISettingsStore store, ILogger logger)
     {
         _factory = factory;
         _store = store;
-        _configuration = configuration;
         _logger = logger.ForContext<HealthController>();
     }
 
@@ -68,6 +65,6 @@ public sealed class HealthController : ControllerBase
             "running",
             databaseOk ? "available" : "unavailable",
             _store.FilePath,
-            _configuration["Device:Type"] ?? "SerialPort"));
+            "SerialPort"));
     }
 }

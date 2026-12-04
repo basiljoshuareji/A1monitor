@@ -33,6 +33,11 @@ namespace A1.Monitor.Infrastructure.Data.Migrations
                     b.Property<bool>("Acknowledged")
                         .HasColumnType("bit");
 
+                    b.Property<DateTime?>("EndIst")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasComputedColumnSql("DATEADD(MINUTE, 330, [EndUtc])");
+
                     b.Property<DateTime?>("EndUtc")
                         .HasColumnType("datetime2");
 
@@ -43,6 +48,11 @@ namespace A1.Monitor.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTime>("StartIst")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasComputedColumnSql("DATEADD(MINUTE, 330, [StartUtc])");
 
                     b.Property<DateTime>("StartUtc")
                         .HasColumnType("datetime2");
@@ -70,6 +80,9 @@ namespace A1.Monitor.Infrastructure.Data.Migrations
                         .HasColumnType("bigint");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("ManualValues")
+                        .HasColumnType("bit");
 
                     b.Property<string>("Mode")
                         .IsRequired()
@@ -99,6 +112,11 @@ namespace A1.Monitor.Infrastructure.Data.Migrations
 
                     b.Property<bool>("TemperatureInRange")
                         .HasColumnType("bit");
+
+                    b.Property<DateTime>("TimestampIst")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasComputedColumnSql("DATEADD(MINUTE, 330, [TimestampUtc])");
 
                     b.Property<DateTime>("TimestampUtc")
                         .HasColumnType("datetime2");

@@ -10,6 +10,8 @@
   --bad: #cf222e;
   --accent: #2f5d9e;
   --accent-soft: #e6eef9;
+  /* The slightly darker area behind a graph line while the manual simulation values are in use (neutral; green and red are reserved). */
+  --simulation-shade: rgb(20 30 45 / 9%);
   --warn: #8a5300;
   --warn-soft: #fff4de;
   --bg: #f1f3f6;
@@ -141,4 +143,76 @@ input.invalid {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/*
+  The calendar of the date and time fields (flatpickr). It uses the colour tokens of the page.
+  The calendar never uses --ok or --bad: the chosen day and today use the accent colour.
+*/
+.flatpickr-calendar {
+  font-family: var(--font);
+  font-size: 0.9rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.flatpickr-calendar::before,
+.flatpickr-calendar::after {
+  display: none;
+}
+
+.flatpickr-months .flatpickr-month,
+.flatpickr-current-month .flatpickr-monthDropdown-months,
+.flatpickr-current-month input.cur-year,
+span.flatpickr-weekday,
+.flatpickr-time input,
+.flatpickr-time .flatpickr-time-separator,
+.flatpickr-time .flatpickr-am-pm {
+  color: var(--text);
+  fill: var(--text);
+}
+
+.flatpickr-day {
+  color: var(--text);
+  border-radius: 0.4rem;
+}
+
+.flatpickr-day:hover,
+.flatpickr-day:focus {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft);
+}
+
+.flatpickr-day.today {
+  border-color: var(--accent);
+}
+
+.flatpickr-day.today:hover {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.selected:hover,
+.flatpickr-day.selected:focus {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.flatpickr-day.flatpickr-disabled,
+.flatpickr-day.flatpickr-disabled:hover,
+.flatpickr-day.prevMonthDay,
+.flatpickr-day.nextMonthDay {
+  color: var(--muted);
+  opacity: 0.55;
+}
+
+.flatpickr-time input:hover,
+.flatpickr-time input:focus,
+.flatpickr-time .flatpickr-am-pm:hover {
+  background: var(--accent-soft);
 }

@@ -101,7 +101,8 @@ public static class SampleDownsampler
     /// </summary>
     /// <remarks>
     /// Also remembers whether every sample in the bucket was in range when it
-    /// was stored, and keeps the first sample for its time and stored limits.
+    /// was stored and whether any sample was taken while the user's manual values were in use, and keeps
+    /// the first sample for its time and stored limits.
     /// </remarks>
     //////////////////////////////////////////////////////////////////////////
     private sealed class Bucket
@@ -116,6 +117,7 @@ public static class SampleDownsampler
         private double _pressureSum;
         private bool _temperatureAllInRange = true;
         private bool _pressureAllInRange = true;
+        private bool _anySimulation;
 
         /// <summary>
         /// Starts a bucket with its first sample.
@@ -192,7 +194,8 @@ public static class SampleDownsampler
                 tempLow,
                 tempHigh,
                 presLow,
-                presHigh);
+                presHigh,
+                _anySimulation);
         }
 
         /// <summary>
@@ -219,6 +222,7 @@ public static class SampleDownsampler
 
             _temperatureAllInRange &= sample.TemperatureInRange;
             _pressureAllInRange &= sample.PressureInRange;
+            _anySimulation |= sample.ManualValues;
         }
     }
 }

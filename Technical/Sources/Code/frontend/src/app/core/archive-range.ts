@@ -9,7 +9,7 @@ import { ViewRange } from './zoom';
 /// <remarks>
 /// The user works in the local time of the PC; the database and the backend use UTC, and a Date
 /// converts between them. The date and time fields use the text form "YYYY-MM-DDTHH:mm" of the
-/// browser's datetime-local input, which is read as local time. Pure logic, no browser calls.
+/// date and time picker (flatpickr; before 04-Dec-2026 the browser's datetime-local input), which is read as local time. Pure logic, no browser calls.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
 
@@ -23,7 +23,7 @@ export const quickRanges: { label: string; minutes: number }[] = [
 ];
 
 /// <summary>
-/// Writes a date as the text of a datetime-local field, in local time, to the minute.
+/// Writes a date as the text of a date and time field, in local time, to the minute.
 /// </summary>
 /// <returns>The text, for example "2026-12-03T10:41".</returns>
 /// <param name="date">The date.</param>
@@ -34,7 +34,7 @@ export function toLocalInput(date: Date): string {
 }
 
 /// <summary>
-/// Reads the text of a datetime-local field as local time.
+/// Reads the text of a date and time field as local time.
 /// </summary>
 /// <returns>The date, or null when the text is empty or not a date and time.</returns>
 /// <param name="text">The text of the field.</param>

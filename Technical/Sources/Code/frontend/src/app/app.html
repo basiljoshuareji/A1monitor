@@ -4,6 +4,20 @@
 
   <!-- Alarms pop up over the page, right under the top bar at the right end, so the page never moves when an alarm starts or ends. -->
   <div class="alarm-popups">
+    @for (notice of popups(); track notice.id) {
+      <div class="alarm-popup message-popup" role="alert">
+        <span class="text">{{ notice.message }}</span>
+        <button type="button" (click)="dismiss(notice.id)" title="Hide this message.">OK</button>
+      </div>
+    }
+    @if (showDeviceMessage()) {
+      <div class="alarm-popup message-popup" role="alert">
+        <span class="text">
+          The device is not answering. Please check the cable and the connection. Monitoring continues by itself when the device answers again.
+        </span>
+        <button type="button" (click)="hideDeviceMessage()" title="Hide this message. The status stays DISCONNECTED until the device answers.">OK</button>
+      </div>
+    }
     @for (alarm of unacknowledged(); track alarm.id + '-' + alarm.startUtc) {
       <div class="alarm-popup" role="alert">
         <app-buzzer-icon [active]="true" />
@@ -24,7 +38,7 @@
     </p>
   }
 
-  @for (notice of notices(); track notice.id) {
+  @for (notice of banners(); track notice.id) {
     <div class="banner notice" [class.info]="notice.level === 'Info'" role="status">
       <span class="text">{{ notice.message }}</span>
       <button type="button" (click)="dismiss(notice.id)" aria-label="Dismiss this message" title="Dismiss this message.">&times;</button>

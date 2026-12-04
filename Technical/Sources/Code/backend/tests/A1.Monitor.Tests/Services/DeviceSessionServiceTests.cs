@@ -592,6 +592,124 @@ public class DeviceSessionServiceTests
         Assert.AreEqual(1, raised);
     }
 
+    /// <summary>A device that stopped answering keeps the connection open, but the status says that it does not answer, and the handlers run once.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task MarkDeviceSilent_KeepsTheConnectionButSaysTheDeviceDoesNotAnswer()
+    {
+        var (session, device) = CreateWithMock();
+        await session.ConnectAsync(null);
+        var raised = 0;
+        session.DeviceStoppedAnswering += () =>
+        {
+            raised++;
+            return Task.CompletedTask;
+        };
+
+        await session.MarkDeviceSilentAsync();
+        await session.MarkDeviceSilentAsync();
+
+        Assert.IsTrue(device.IsConnected, "The port stays open.");
+        Assert.AreEqual(ConnectionState.Connected, session.Status.State);
+        Assert.IsFalse(session.Status.DeviceAnswering);
+        Assert.AreEqual(DeviceMode.Unknown, session.Status.Mode);
+        StringAssert.Contains(session.Status.Message, "not answering");
+        Assert.IsFalse(_notifier.Statuses.Last().DeviceAnswering);
+        Assert.AreEqual(1, raised, "The second call finds the device already marked.");
+    }
+
+    /// <summary>A disconnect or a lost connection that came first is never overwritten by "connected, not answering", and the handlers do not run.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task MarkDeviceSilent_AfterADisconnectOrALostConnection_KeepsThatStatus()
+    {
+        var device = new ScriptedDevice { Responder = Healthy };
+        var session = CreateWithScripted(device);
+        var raised = 0;
+        session.DeviceStoppedAnswering += () =>
+        {
+            raised++;
+            return Task.CompletedTask;
+        };
+        await session.ConnectAsync(new ConnectionSettings { PortName = "COM15" });
+        await session.DisconnectAsync();
+
+        await session.MarkDeviceSilentAsync();
+
+        Assert.AreEqual(ConnectionState.Disconnected, session.Status.State);
+        Assert.IsTrue(session.Status.DeviceAnswering);
+
+        await session.ConnectAsync(new ConnectionSettings { PortName = "COM15" });
+        device.Lose("test");
+
+        await session.MarkDeviceSilentAsync();
+
+        Assert.AreEqual(ConnectionState.Error, session.Status.State);
+        Assert.AreEqual(0, raised);
+    }
+
+    /// <summary>Marking a device that is not connected does nothing.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task MarkDeviceSilent_WhenNotConnected_DoesNothing()
+    {
+        var (session, _) = CreateWithMock();
+
+        await session.MarkDeviceSilentAsync();
+
+        Assert.AreEqual(ConnectionState.Disconnected, session.Status.State);
+        Assert.IsTrue(session.Status.DeviceAnswering);
+        Assert.IsEmpty(_notifier.Statuses);
+    }
+
+    /// <summary>While the device does not answer, a mode change is refused at once and nothing is sent.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task WhileTheDeviceIsSilent_ModeChangesAreRefused()
+    {
+        var device = new ScriptedDevice { Responder = Healthy };
+        var session = CreateWithScripted(device);
+        await session.ConnectAsync(new ConnectionSettings { PortName = "COM15" });
+        await session.MarkDeviceSilentAsync();
+        var sent = device.Commands.Count;
+
+        await Assert.ThrowsExactlyAsync<DeviceException>(() => session.SetModeAsync(DeviceMode.Simulation));
+
+        Assert.HasCount(sent, device.Commands);
+    }
+
+    /// <summary>A silent device that answers again is taken up again: Runtime mode, status answering, browsers told. While it is still silent nothing changes.</summary>
+    /// <returns>Nothing.</returns>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    public async Task TryRestoreDevice_TakesUpTheConnectionWhenTheDeviceAnswersAgain()
+    {
+        var silent = false;
+        var device = new ScriptedDevice { Responder = command => silent ? Array.Empty<string>() : (command == "get mode" ? new[] { "RSP SIMULATION" } : Healthy(command)) };
+        var session = CreateWithScripted(device);
+        await session.ConnectAsync(new ConnectionSettings { PortName = "COM15" });
+        silent = true;
+        await session.MarkDeviceSilentAsync();
+
+        Assert.IsFalse(await session.TryRestoreDeviceAsync(), "Still silent.");
+        Assert.IsFalse(session.Status.DeviceAnswering);
+
+        silent = false;
+        Assert.IsTrue(await session.TryRestoreDeviceAsync());
+
+        Assert.AreEqual(ConnectionState.Connected, session.Status.State);
+        Assert.IsTrue(session.Status.DeviceAnswering);
+        Assert.AreEqual(DeviceMode.Runtime, session.Status.Mode, "A device that came back in Simulation mode is set to Runtime.");
+        Assert.IsTrue(_notifier.Statuses.Last().DeviceAnswering);
+        Assert.AreEqual(DeviceMode.Runtime, _notifier.Modes.Last());
+        Assert.AreEqual(DeviceMode.Runtime, _store.Saved!.Mode);
+        Assert.IsTrue(await session.TryRestoreDeviceAsync(), "Nothing to restore when the device answers.");
+    }
+
     /// <summary>Disconnecting twice, or when never connected, is harmless.</summary>
     /// <returns>Nothing.</returns>
     /// <Exceptions>None.</Exceptions>

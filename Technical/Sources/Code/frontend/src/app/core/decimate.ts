@@ -11,7 +11,8 @@ import { Quantity } from './models';
 /// first reading that was out of range, so a short spike and every red stretch stay visible.
 /// Zooming in asks for a shorter range with the same budget, so finer detail appears
 /// (FR-GRF-06). A gap in the data (the device was disconnected) becomes a break in the line
-/// instead of a straight line across the gap. The colour is taken from the flags that the backend
+/// instead of a straight line across the gap: two raw readings more than minimumGapMs apart
+/// are a gap, whatever the zoom or the window (the live graphs pass three acquisition intervals, see gapForRate). The colour is taken from the flags that the backend
 /// decided; limits are never re-checked here. Pure logic, no browser calls.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
@@ -23,8 +24,23 @@ export interface DisplayPoint {
   ok: boolean;
 }
 
-/** The shortest gap, in milliseconds, that is drawn as a break in the line. */
-export const minimumGapMs = 30_000;
+/**
+ * The shortest gap, in milliseconds, that is drawn as a break in the line: two readings further apart than this
+ * mean that the device was disconnected (or silent) in between. Keep it above the reading interval.
+ */
+export const minimumGapMs = 6_000;
+
+/// <summary>
+/// Gives the gap that is drawn as a break in the live line, for the acquisition rate that is set. The
+/// readings are one rate apart, so a gap must be clearly longer than that: three intervals, the same
+/// as the "no new reading" notice, and never less than minimumGapMs.
+/// </summary>
+/// <returns>The gap in milliseconds.</returns>
+/// <param name="rateSeconds">The acquisition rate in seconds (1 to 5).</param>
+/// <Exceptions>None.</Exceptions>
+export function gapForRate(rateSeconds: number): number {
+  return Math.max(minimumGapMs, 3 * rateSeconds * 1000);
+}
 
 /// <summary>
 /// Cuts a time range of the buffer down to about maxPoints points.
@@ -35,6 +51,7 @@ export const minimumGapMs = 30_000;
 /// <param name="fromMs">Start of the range in milliseconds (UTC), included.</param>
 /// <param name="toMs">End of the range in milliseconds (UTC), included.</param>
 /// <param name="maxPoints">The point budget; at least 2.</param>
+/// <param name="gapMs">Two raw readings further apart than this break the line; use gapForRate. Default: minimumGapMs.</param>
 /// <Exceptions>
 /// RangeError when maxPoints is below 2.
 /// </Exceptions>
@@ -44,6 +61,7 @@ export function decimate(
   fromMs: number,
   toMs: number,
   maxPoints: number,
+  gapMs: number = minimumGapMs,
 ): DisplayPoint[] {
   if (maxPoints < 2) {
     throw new RangeError('The point budget must be at least 2.');
@@ -69,18 +87,39 @@ export function decimate(
     }
   }
 
-  const span = buffer.timeAt(end - 1) - buffer.timeAt(first);
-  const gapMs = Math.max(minimumGapMs, (3 * span) / Math.max(1, Math.floor(maxPoints / 2)));
   const points: DisplayPoint[] = [];
+  let previousIndex = -1;
   for (const index of wanted) {
-    const time = buffer.timeAt(index);
-    const previous = points.length > 0 ? points[points.length - 1] : null;
-    if (previous !== null && time - previous.time > gapMs) {
-      points.push({ time: previous.time + 1, value: Number.NaN, ok: true });
+    if (previousIndex >= 0) {
+      const gapStart = findGapStart(buffer, previousIndex, index, gapMs);
+      if (gapStart >= 0) {
+        points.push({ time: gapStart + 1, value: Number.NaN, ok: true });
+      }
     }
-    points.push({ time, value: buffer.valueAt(index, quantity), ok: buffer.okAt(index, quantity) });
+    points.push({ time: buffer.timeAt(index), value: buffer.valueAt(index, quantity), ok: buffer.okAt(index, quantity) });
+    previousIndex = index;
   }
   return points;
+}
+
+/// <summary>
+/// Looks for a gap in the raw readings between two chosen readings. The raw readings are checked, not
+/// only the chosen ones, so a gap is found even when the down-sampling left no point inside it.
+/// </summary>
+/// <returns>The time of the last reading before the gap, or -1 when there is no gap.</returns>
+/// <param name="buffer">The live readings.</param>
+/// <param name="from">Index of the earlier chosen reading.</param>
+/// <param name="to">Index of the later chosen reading.</param>
+/// <param name="gapMs">The gap that counts as a break.</param>
+/// <Exceptions>None.</Exceptions>
+function findGapStart(buffer: SampleBuffer, from: number, to: number, gapMs: number): number {
+  for (let j = from + 1; j <= to; j++) {
+    const before = buffer.timeAt(j - 1);
+    if (buffer.timeAt(j) - before > gapMs) {
+      return before;
+    }
+  }
+  return -1;
 }
 
 /// <summary>

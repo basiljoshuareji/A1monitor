@@ -54,6 +54,10 @@ public class MonitorDbContext : DbContext
             entity.HasKey(s => s.Id);
             entity.Property(s => s.TimestampUtc).HasColumnType("datetime2").HasConversion(utc);
             entity.Property(s => s.Mode).HasConversion<string>().HasMaxLength(16);
+            // Read-only helper for people reading the table in a SQL client: the same instant in IST (UTC+05:30).
+            // A shadow property, so the C# model and the API keep using UTC only.
+            entity.Property<DateTime>("TimestampIst").HasColumnType("datetime2")
+                .HasComputedColumnSql("DATEADD(MINUTE, 330, [TimestampUtc])");
             entity.HasIndex(s => s.TimestampUtc).HasDatabaseName("IX_Samples_TimestampUtc");
         });
 
@@ -63,6 +67,11 @@ public class MonitorDbContext : DbContext
             entity.HasKey(a => a.Id);
             entity.Property(a => a.StartUtc).HasColumnType("datetime2").HasConversion(utc);
             entity.Property(a => a.EndUtc).HasColumnType("datetime2").HasConversion(utcNullable);
+            // Read-only helpers for people reading the table in a SQL client: the same instants in IST (UTC+05:30).
+            entity.Property<DateTime>("StartIst").HasColumnType("datetime2")
+                .HasComputedColumnSql("DATEADD(MINUTE, 330, [StartUtc])");
+            entity.Property<DateTime?>("EndIst").HasColumnType("datetime2")
+                .HasComputedColumnSql("DATEADD(MINUTE, 330, [EndUtc])");
             entity.Property(a => a.Quantity).HasConversion<string>().HasMaxLength(16);
             entity.Property(a => a.Type).HasConversion<string>().HasMaxLength(16);
             entity.HasIndex(a => a.StartUtc).HasDatabaseName("IX_Alarms_StartUtc");

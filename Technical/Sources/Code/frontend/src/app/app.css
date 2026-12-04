@@ -73,6 +73,14 @@ main > * {
   box-shadow: 0 6px 20px rgb(20 30 45 / 25%);
 }
 
+/* Messages (a device that does not answer, a failed connect) have the shape and the place of an alarm pop-up, but are amber: red is only for out of range. */
+.alarm-popup.message-popup {
+  min-height: 0;
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
 .alarm-popup .text {
   flex: 1;
 }

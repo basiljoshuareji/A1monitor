@@ -27,6 +27,26 @@ describe('SampleBuffer', () => {
     expect(buffer.oldestTime).toBe(1000);
   });
 
+  it('keeps the Simulation flag of each reading, false by default, and does not mix it with the range flags', () => {
+    const buffer = new SampleBuffer(3);
+    buffer.push(1000, 25, 650, true, true);
+    buffer.push(2000, 55, 650, false, true, true);
+    buffer.push(3000, 25, 650, true, true, false);
+
+    expect([0, 1, 2].map((i) => buffer.simulationAt(i))).toEqual([false, true, false]);
+    expect(buffer.okAt(1, 'temperature')).toBe(false);
+    expect(buffer.okAt(1, 'pressure')).toBe(true);
+  });
+
+  it('keeps the Simulation flag with its reading when the buffer wraps around', () => {
+    const buffer = new SampleBuffer(2);
+    buffer.push(1000, 25, 650, true, true, true);
+    buffer.push(2000, 25, 650, true, true, false);
+    buffer.push(3000, 25, 650, true, true, true);
+
+    expect([0, 1].map((i) => buffer.simulationAt(i))).toEqual([false, true]);
+  });
+
   it('keeps the backend flags for each quantity separately', () => {
     const buffer = new SampleBuffer(5);
     buffer.push(1000, 55, 650, false, true);

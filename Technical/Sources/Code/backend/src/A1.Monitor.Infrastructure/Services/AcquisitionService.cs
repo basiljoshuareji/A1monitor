@@ -45,7 +45,6 @@ public sealed class AcquisitionService : BackgroundService
     private readonly AcquisitionOptions _options;
 
     private int _consecutiveFailures;
-    private bool _failureNoticeSent;
     private bool _databaseAvailable = true;
     private DateTimeOffset _nextDatabaseAttempt = DateTimeOffset.MinValue;
 
@@ -99,6 +98,7 @@ public sealed class AcquisitionService : BackgroundService
         _options = options ?? new AcquisitionOptions();
 
         _session.Disconnected += HandleDisconnectedAsync;
+        _session.DeviceStoppedAnswering += HandleDisconnectedAsync;
     }
 
     /// <summary>
@@ -114,6 +114,18 @@ public sealed class AcquisitionService : BackgroundService
         if (_session.Status.State != ConnectionState.Connected)
         {
             return false;
+        }
+
+        if (!_session.Status.DeviceAnswering)
+        {
+            // The device stopped answering earlier. One quick probe per cycle (get mode); when it answers, the
+            // connection is taken up again and this cycle reads the values as usual.
+            if (!await _session.TryRestoreDeviceAsync(cancellationToken))
+            {
+                return false;
+            }
+
+            _consecutiveFailures = 0;
         }
 
         var (temperature, pressure) = await _session.ReadValuesAsync(cancellationToken);
@@ -134,6 +146,10 @@ public sealed class AcquisitionService : BackgroundService
             shownPressure = held.Pressure;
             live = SampleBuilder.Build(now, shownTemperature, shownPressure, mode, settings);
         }
+
+        // The flag marks the time when the manual values were in use, for the Simulation start and end lines on the graphs.
+        sample.ManualValues = held is not null;
+        live.ManualValues = held is not null;
 
         var changes = _alarmEngine.Evaluate(now, shownTemperature, shownPressure, settings.TemperatureRange(), settings.PressureRange());
         _liveState.Update(live, _alarmEngine.ActiveAlarms);
@@ -159,7 +175,6 @@ public sealed class AcquisitionService : BackgroundService
         await SaveAsync(token => _samples.AddAsync(sample, token), "sample");
 
         _consecutiveFailures = 0;
-        _failureNoticeSent = false;
         return true;
     }
 
@@ -181,7 +196,6 @@ public sealed class AcquisitionService : BackgroundService
 
         _liveState.Clear();
         _consecutiveFailures = 0;
-        _failureNoticeSent = false;
     }
 
     /// <summary>
@@ -264,15 +278,23 @@ public sealed class AcquisitionService : BackgroundService
         {
             // The connection closed between the check and the read; nothing to report.
         }
-        catch (DeviceException ex)
+        catch (DeviceTimeoutException ex)
         {
             _consecutiveFailures++;
             _logger.Warning("A reading was skipped ({Count} in a row): {Message}", _consecutiveFailures, ex.Message);
-            if (_consecutiveFailures >= _options.FailuresBeforeNotice && !_failureNoticeSent)
+            if (_consecutiveFailures >= _options.FailuresBeforeNoAnswer)
             {
-                _failureNoticeSent = true;
-                await SafeNoticeAsync(NoticeLevel.Warning, "The device is not answering. Readings are being skipped. Please check the cable and the connection.");
+                // The device was closed on its side (the port stays open here, so nothing tells us). The connection is
+                // kept, but the status says that the device does not answer; the loop then probes until it is back.
+                await _session.MarkDeviceSilentAsync();
             }
+        }
+        catch (DeviceException ex)
+        {
+            // The device answered, but with a refusal or a line that is not understood: it is alive, so this does not
+            // count towards "not answering" and it does not drop the held simulation values.
+            _consecutiveFailures = 0;
+            _logger.Warning("A reading was skipped: {Message}", ex.Message);
         }
         catch (Exception ex)
         {

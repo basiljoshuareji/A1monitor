@@ -44,7 +44,7 @@ export class LiveDataService {
   /** Changes whenever the buffer changed, so graphs know to redraw. */
   readonly bufferVersion = signal(0);
 
-  readonly connection = signal<ConnectionStatus>({ state: 'Disconnected', mode: 'Unknown', portName: null, message: null });
+  readonly connection = signal<ConnectionStatus>({ state: 'Disconnected', mode: 'Unknown', portName: null, message: null, deviceAnswering: true });
   readonly settings = signal<AppSettings | null>(null);
   readonly limits = signal<SettingsLimits | null>(null);
   readonly settingsWarning = signal<string | null>(null);
@@ -52,12 +52,19 @@ export class LiveDataService {
   readonly activeAlarms = signal<AlarmEvent[]>([]);
   readonly alarmHistory = signal<AlarmEvent[]>([]);
   readonly notices = signal<Notice[]>([]);
+  /** The errors that the user must read: shown as pop-ups at the top right, like alarms, until OK is pressed. */
+  readonly popups = computed(() => this.notices().filter((n) => n.level === 'Error'));
+  /** The other notices (warnings and information): shown as banners under the top bar. */
+  readonly banners = computed(() => this.notices().filter((n) => n.level !== 'Error'));
   readonly ports = signal<string[]>([]);
   readonly databaseAvailable = signal(true);
   /** "online" when the live connection works, "reconnecting" while it is being restored, "offline" when the backend is not reachable. */
   readonly link = signal<'online' | 'reconnecting' | 'offline'>('offline');
   /** The current time in milliseconds, updated every second, so "stale" can be computed. */
   readonly now = signal(Date.now());
+
+  /** True while the port is open but the device does not answer (for example the simulator was disconnected on its side). */
+  readonly deviceNotAnswering = computed(() => this.connection().state === 'Connected' && !this.connection().deviceAnswering);
 
   /** True when no new sample has arrived for three acquisition intervals while connected. */
   readonly stale = computed(() => {
@@ -279,7 +286,7 @@ export class LiveDataService {
       const archive = await this.api.getArchive(from, to, 20000, 'stored');
       this.buffer.clear();
       for (const p of archive.points) {
-        this.buffer.push(Date.parse(p.timestampUtc), p.temperatureAvg, p.pressureAvg, p.temperatureInRange, p.pressureInRange);
+        this.buffer.push(Date.parse(p.timestampUtc), p.temperatureAvg, p.pressureAvg, p.temperatureInRange, p.pressureInRange, p.simulation);
       }
       this.bufferVersion.update((v) => v + 1);
     } catch (error) {
@@ -309,8 +316,41 @@ export class LiveDataService {
   /// <param name="sample">The sample.</param>
   /// <Exceptions>None.</Exceptions>
   private addToBuffer(sample: Sample): void {
-    if (this.buffer.push(Date.parse(sample.timestampUtc), sample.temperature, sample.pressure, sample.temperatureInRange, sample.pressureInRange)) {
+    if (this.buffer.push(Date.parse(sample.timestampUtc), sample.temperature, sample.pressure, sample.temperatureInRange, sample.pressureInRange, sample.manualValues)) {
       this.bufferVersion.update((v) => v + 1);
+    }
+  }
+
+  /// <summary>
+  /// Takes a new reading from the backend: it becomes the latest value and a point of the graphs.
+  /// </summary>
+  /// <returns>Nothing.</returns>
+  /// <param name="sample">The sample.</param>
+  /// <Exceptions>None.</Exceptions>
+  onSample(sample: Sample): void {
+    this.latest.set(sample);
+    this.addToBuffer(sample);
+  }
+
+  /// <summary>
+  /// Takes a change of the device connection from the backend.
+  /// </summary>
+  /// <returns>Nothing.</returns>
+  /// <param name="status">The new connection status.</param>
+  /// <remarks>
+  /// The newest reading is dropped when the device is disconnected and also when it stops answering (the
+  /// port is still open then), so the numbers do not show old values under the status DISCONNECTED. A
+  /// connection problem (the device did not answer on connect, or the connection was lost) is shown as an
+  /// error pop-up; the same text from a failed button press is shown only once.
+  /// </remarks>
+  /// <Exceptions>None.</Exceptions>
+  onConnectionState(status: ConnectionStatus): void {
+    this.connection.set(status);
+    if (status.state === 'Disconnected' || !status.deviceAnswering) {
+      this.latest.set(null);
+    }
+    if (status.state === 'Error' && status.message) {
+      this.addNotice('Error', status.message);
     }
   }
 
@@ -326,17 +366,9 @@ export class LiveDataService {
       .configureLogging(signalR.LogLevel.Warning)
       .build();
 
-    hub.on('sample', (sample: Sample) => {
-      this.latest.set(sample);
-      this.addToBuffer(sample);
-    });
+    hub.on('sample', (sample: Sample) => this.onSample(sample));
     hub.on('alarm', () => void this.refreshAlarms());
-    hub.on('connectionState', (status: ConnectionStatus) => {
-      this.connection.set(status);
-      if (status.state === 'Disconnected') {
-        this.latest.set(null);
-      }
-    });
+    hub.on('connectionState', (status: ConnectionStatus) => this.onConnectionState(status));
     hub.on('modeChanged', () => undefined);
     hub.on('configChanged', (settings: AppSettings) => this.settings.set(settings));
     hub.on('error', (notice: { level: NoticeLevel; message: string }) => this.addNotice(notice.level, notice.message));

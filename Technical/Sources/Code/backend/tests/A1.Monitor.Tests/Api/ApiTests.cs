@@ -149,7 +149,7 @@ public class ApiTests
 
         Assert.AreEqual("running", health.GetProperty("status").GetString());
         Assert.AreEqual("available", health.GetProperty("database").GetString());
-        Assert.AreEqual("Mock", health.GetProperty("device").GetString());
+        Assert.AreEqual("SerialPort", health.GetProperty("device").GetString());
         StringAssert.EndsWith(health.GetProperty("settingsFile").GetString()!, "settings.json");
     }
 

@@ -64,7 +64,7 @@ public static class SettingsValidator
     /// </Exceptions>
     /// <remarks>
     /// An empty port name is not an error here: the serial adapter asks the
-    /// user to choose a port, and the mock device ignores the port.
+    /// user to choose a port.
     /// </remarks>
     public static SettingsValidationResult ValidateConnection(ConnectionSettings connection)
     {

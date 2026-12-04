@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { describeAlarm } from './core/alarm-text';
 import { LiveDataService } from './core/live-data.service';
 import { AlarmPanelComponent } from './features/alarm-panel/alarm-panel.component';
@@ -16,7 +16,7 @@ type Tab = 'live' | 'archive' | 'settings';
 //////////////////////////////////////////////////////////////////////////
 /// <summary>
 /// The application shell: the top bar with the connection controls, the notices, the alarm
-/// pop-ups and the tabs Live, Archive and Settings (NFR-USE-03).
+/// pop-ups (and, in the same place and in amber, the pop-up for a device that does not answer) and the tabs Live, Archive and Settings (NFR-USE-03).
 /// </summary>
 /// <remarks>
 /// Layout: connection, mode and status at the top, the live graphs in the centre, current values, limits
@@ -57,8 +57,13 @@ export class App {
   ];
 
   protected readonly link = this.live.link;
-  protected readonly notices = this.live.notices;
+  protected readonly banners = this.live.banners;
+  protected readonly popups = this.live.popups;
   protected readonly unacknowledged = this.live.unacknowledged;
+  /** True after the user pressed OK on the "device not answering" pop-up; it is reset when the device answers again, so the next time shows it again. */
+  private readonly deviceMessageHidden = linkedSignal<boolean, boolean>({ source: this.live.deviceNotAnswering, computation: () => false });
+  /** True while the pop-up for a device that does not answer shows. */
+  protected readonly showDeviceMessage = computed(() => this.live.deviceNotAnswering() && !this.deviceMessageHidden());
   /** True while the device is connected and in Simulation mode, so the simulation input card shows. */
   protected readonly simulating = computed(() => this.live.connection().state === 'Connected' && this.live.connection().mode === 'Simulation');
 
@@ -88,6 +93,13 @@ export class App {
     if (!result.ok) {
       this.live.addNotice('Warning', result.errors.join(' '));
     }
+  }
+
+  /// <summary>Hides the "device not answering" pop-up when the user presses OK. It goes away by itself when the device answers again.</summary>
+  /// <returns>Nothing.</returns>
+  /// <Exceptions>None.</Exceptions>
+  protected hideDeviceMessage(): void {
+    this.deviceMessageHidden.set(true);
   }
 
   /// <summary>Removes a notice.</summary>

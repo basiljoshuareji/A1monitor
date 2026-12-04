@@ -4,7 +4,7 @@ using A1.Monitor.Core.Device;
 using A1.Monitor.Core.Settings;
 using Serilog;
 
-namespace A1.Monitor.Infrastructure.Device;
+namespace A1.Monitor.Tests.Support;
 
 //////////////////////////////////////////////////////////////////////////
 /// <summary>
@@ -13,7 +13,7 @@ namespace A1.Monitor.Infrastructure.Device;
 /// software cannot tell it from the simulator.
 /// </summary>
 /// <remarks>
-/// Used for development, demos and tests. Behaviour copied from the
+/// A test double: used only by the tests, never by the application. Behaviour copied from the
 /// simulator: replies RSP RUNTIME or RSP SIMULATION (not ...MODE); pressure
 /// is shown in hPa by default, MBAR when the command names mbar; an unknown
 /// get gives RSP ERROR and an unknown command gives ACK 2; the commands "set

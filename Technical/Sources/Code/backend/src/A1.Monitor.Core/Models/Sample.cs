@@ -29,6 +29,13 @@ public class Sample
     /// <summary>The device mode when the sample was taken.</summary>
     public DeviceMode Mode { get; set; }
 
+    /// <summary>
+    /// True when the live view and the alarms used the user's manual simulation values at this time (from the moment
+    /// the user pressed Set in Simulation mode until the user switched back to Runtime). The saved Temperature and
+    /// Pressure are still what the device reported.
+    /// </summary>
+    public bool ManualValues { get; set; }
+
     /// <summary>True when the temperature was inside its limits.</summary>
     public bool TemperatureInRange { get; set; }
 

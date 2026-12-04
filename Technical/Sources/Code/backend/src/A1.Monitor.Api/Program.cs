@@ -24,8 +24,7 @@ using Serilog.Events;
 /// Order: Serilog (rolling file in %APPDATA%\A1Monitor\logs; console only in
 /// Development; no file in the "Testing" environment), dependency injection, the
 /// web host on localhost only, then the database migration and the acquisition
-/// loop. The device is chosen by Device:Type in the configuration: SerialPort (default,
-/// the real port) or Mock (made-up data for demos and tests). The connection string "ConnectionStrings:Monitor" comes from user
+/// loop. The device is always the real serial port (SerialPortDevice). The connection string "ConnectionStrings:Monitor" comes from user
 /// secrets or the environment and is never in source control. A database that is
 /// down at start-up is logged and does not stop the application. The log is flushed
 /// and the port is released on exit. In the "Testing" environment the migration is
@@ -47,7 +46,7 @@ var loggerConfiguration = new LoggerConfiguration()
     .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
     .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
     .Enrich.FromLogContext();
-if (!builder.Environment.IsEnvironment("Testing"))
+if (!builder.Environment.IsEnvironment("Testing")) //logs are not saved for testing
 {
     var logDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "A1Monitor", "logs");
     loggerConfiguration.WriteTo.File(
@@ -74,12 +73,6 @@ try
             "The database connection string is missing. Set it with: dotnet user-secrets set \"ConnectionStrings:Monitor\" \"<connection string>\" (or the environment variable ConnectionStrings__Monitor).");
     }
 
-    var deviceType = builder.Configuration["Device:Type"] ?? "SerialPort";
-    if (!deviceType.Equals("Mock", StringComparison.OrdinalIgnoreCase) && !deviceType.Equals("SerialPort", StringComparison.OrdinalIgnoreCase))
-    {
-        throw new InvalidOperationException($"The device type '{deviceType}' is not known. Use 'Mock' or 'SerialPort' in Device:Type.");
-    }
-
     var services = builder.Services;
     services.AddSingleton<Serilog.ILogger>(logger);
     services.AddSingleton(TimeProvider.System);
@@ -100,14 +93,7 @@ try
     // Device
     services.AddSingleton<IDeviceProtocol, CliProtocol>();
     services.AddSingleton<IPortLister, SystemPortLister>();
-    if (deviceType.Equals("Mock", StringComparison.OrdinalIgnoreCase))
-    {
-        services.AddSingleton<ISerialDevice>(sp => new MockDevice(sp.GetRequiredService<Serilog.ILogger>()));
-    }
-    else
-    {
-        services.AddSingleton<ISerialDevice>(sp => new SerialPortDevice(sp.GetRequiredService<Serilog.ILogger>()));
-    }
+    services.AddSingleton<ISerialDevice>(sp => new SerialPortDevice(sp.GetRequiredService<Serilog.ILogger>()));
 
     // Application services
     services.AddSignalR().AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -202,8 +188,6 @@ try
         }
     }
 
-    logger.Information("Device type: {Device}.", deviceType);
-
     app.UseExceptionHandler();
     app.UseCors("AngularDev");
     if (app.Environment.IsDevelopment())
@@ -242,4 +226,4 @@ return 0;
 public partial class Program
 {
 }
-// checking gitlab commands
+// to write tests, making this class public

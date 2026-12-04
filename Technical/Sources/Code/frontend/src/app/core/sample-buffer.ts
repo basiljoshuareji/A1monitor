@@ -8,7 +8,8 @@
 /// reading is overwritten. Readings must be added in time order; an older or equal time is
 /// ignored, which also removes duplicates when the history is refilled after a reconnect.
 /// Each reading keeps the in-range flags that the backend decided, because the UI never
-/// re-checks limits. Index 0 is always the oldest reading. Pure logic, no browser calls.
+/// re-checks limits. A third flag tells that the user's manual simulation values were in use for the reading
+/// (from Set in Simulation mode until Runtime mode), so the graphs can mark where that starts and ends. Index 0 is always the oldest reading. Pure logic, no browser calls.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
 export class SampleBuffer {
@@ -64,10 +65,11 @@ export class SampleBuffer {
   /// <param name="pressure">The pressure in mbar.</param>
   /// <param name="temperatureOk">The backend's flag: the temperature was in range.</param>
   /// <param name="pressureOk">The backend's flag: the pressure was in range.</param>
+  /// <param name="simulation">True when the manual simulation values were in use for the reading.</param>
   /// <Exceptions>
   /// None. Values that are not finite numbers are ignored and false is returned.
   /// </Exceptions>
-  push(timeMs: number, temperature: number, pressure: number, temperatureOk: boolean, pressureOk: boolean): boolean {
+  push(timeMs: number, temperature: number, pressure: number, temperatureOk: boolean, pressureOk: boolean, simulation = false): boolean {
     if (!Number.isFinite(timeMs) || !Number.isFinite(temperature) || !Number.isFinite(pressure)) {
       return false;
     }
@@ -87,7 +89,7 @@ export class SampleBuffer {
     this.times[slot] = timeMs;
     this.temperatures[slot] = temperature;
     this.pressures[slot] = pressure;
-    this.flags[slot] = (temperatureOk ? 1 : 0) | (pressureOk ? 2 : 0);
+    this.flags[slot] = (temperatureOk ? 1 : 0) | (pressureOk ? 2 : 0) | (simulation ? 4 : 0);
     return true;
   }
 
@@ -139,6 +141,18 @@ export class SampleBuffer {
   okAt(index: number, quantity: 'temperature' | 'pressure'): boolean {
     const bit = quantity === 'temperature' ? 1 : 2;
     return (this.flags[this.slotOf(index)] & bit) !== 0;
+  }
+
+  /// <summary>
+  /// Tells whether the manual simulation values were in use for a reading.
+  /// </summary>
+  /// <returns>True when they were.</returns>
+  /// <param name="index">0 is the oldest reading.</param>
+  /// <Exceptions>
+  /// RangeError when the index is outside the stored readings.
+  /// </Exceptions>
+  simulationAt(index: number): boolean {
+    return (this.flags[this.slotOf(index)] & 4) !== 0;
   }
 
   /// <summary>
