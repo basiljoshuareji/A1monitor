@@ -162,6 +162,14 @@ export class ThresholdPanelComponent {
 
   protected readonly canApply = computed(() => this.dirty() && this.temperatureErrors().length === 0 && this.pressureErrors().length === 0);
 
+    /// <summary>
+  /// The hint for the Apply button. It says why the button is disabled (settings still loading,
+  /// nothing changed, or limits with errors), or what Apply will do when it is enabled.
+  /// </summary>
+  /// <remarks>
+  /// The cases are checked in this order and the first match wins, so it follows the same
+  /// conditions as canApply.
+  /// </remarks>
   protected readonly applyHint = computed(() => {
     if (this.live.settings() === null) {
       return 'The settings are still loading.';

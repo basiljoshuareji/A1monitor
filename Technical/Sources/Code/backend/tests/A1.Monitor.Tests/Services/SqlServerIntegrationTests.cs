@@ -179,7 +179,10 @@ public class SqlServerIntegrationTests
         Assert.AreEqual(900.0, read.PresHigh);
     }
 
-    /// <summary>A range query on SQL Server is ordered, includes both ends and respects the limit.</summary>
+    /// <summary>
+    /// A range query on SQL Server (it runs through the time index hint) is ordered, includes both ends, and
+    /// gives the oldest rows when the limit cuts the range. The rows were saved out of order on purpose.
+    /// </summary>
     /// <returns>Nothing.</returns>
     /// <Exceptions>None.</Exceptions>
     [TestMethod]
@@ -198,7 +201,8 @@ public class SqlServerIntegrationTests
         var limited = await repository.GetRangeAsync(start, start.AddSeconds(100), 2);
 
         CollectionAssert.AreEqual(new[] { 30.0, 40.0, 50.0 }, range.Select(s => s.Temperature).ToArray());
-        Assert.HasCount(2, limited);
+        CollectionAssert.AreEqual(new[] { 20.0, 30.0 }, limited.Select(s => s.Temperature).ToArray());
+        Assert.IsTrue(limited.All(s => s.TimestampUtc.Kind == DateTimeKind.Utc));
     }
 
     /// <summary>An alarm is started, ended, acknowledged and listed on SQL Server, with its enums stored.</summary>

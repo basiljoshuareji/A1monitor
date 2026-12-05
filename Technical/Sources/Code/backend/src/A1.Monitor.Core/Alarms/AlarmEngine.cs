@@ -63,6 +63,10 @@ public sealed class AlarmEngine
         {
             throw new ArgumentException("The temperature must be a real number.", nameof(temperature));
         }
+        // Why the check for value from device?
+        //AlarmEngine is pure logic in the Core project. It doesn't know where its numbers come from. 
+        // Today the caller is AcquisitionService. Tomorrow it could be a test, a replay of saved data, or the held simulation values. 
+        // It's good practice for such a class to protect itself instead of trusting every caller.
 
         if (!double.IsFinite(pressure))
         {
@@ -72,7 +76,7 @@ public sealed class AlarmEngine
         var changes = new List<AlarmChange>();
         lock (_lock)
         {
-            Check(changes, timestampUtc, AlarmQuantity.Temperature, temperature, temperatureRange);
+            Check(changes, timestampUtc, AlarmQuantity.Temperature, temperature, temperatureRange); // if alarm, it changes the List signal
             Check(changes, timestampUtc, AlarmQuantity.Pressure, pressure, pressureRange);
         }
 
@@ -117,6 +121,8 @@ public sealed class AlarmEngine
     /// </remarks>
     public bool MarkAcknowledged(long id)
     {
+        // function runs when user clicks Ok on alarm pop-up
+        //he pop-up's OK button is (click)="acknowledge(alarm.id)" (app.html:26)
         lock (_lock)
         {
             var alarm = _active.Values.FirstOrDefault(a => a.Id == id && id != 0);
@@ -189,6 +195,7 @@ public sealed class AlarmEngine
     /// <Exceptions>None.</Exceptions>
     private static AlarmEvent Copy(AlarmEvent a) => new()
     {
+        // For thread safety and outsidecode not changing engine state
         Id = a.Id,
         StartUtc = a.StartUtc,
         EndUtc = a.EndUtc,

@@ -19,6 +19,12 @@ namespace A1.Monitor.Infrastructure.Data;
 public class MonitorDbContext : DbContext
 {
     /// <summary>
+    /// The name of the index on Samples.TimestampUtc. SampleRepository names it in a table hint, so the
+    /// model and that query use this one constant.
+    /// </summary>
+    public const string SamplesTimestampIndex = "IX_Samples_TimestampUtc";
+
+    /// <summary>
     /// Creates the context.
     /// </summary>
     /// <returns>Nothing.</returns>
@@ -58,7 +64,7 @@ public class MonitorDbContext : DbContext
             // A shadow property, so the C# model and the API keep using UTC only.
             entity.Property<DateTime>("TimestampIst").HasColumnType("datetime2")
                 .HasComputedColumnSql("DATEADD(MINUTE, 330, [TimestampUtc])");
-            entity.HasIndex(s => s.TimestampUtc).HasDatabaseName("IX_Samples_TimestampUtc");
+            entity.HasIndex(s => s.TimestampUtc).HasDatabaseName(SamplesTimestampIndex);
         });
 
         modelBuilder.Entity<AlarmEvent>(entity =>

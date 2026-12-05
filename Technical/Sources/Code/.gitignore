@@ -27,3 +27,7 @@ secrets.json
 .idea/
 .DS_Store
 Thumbs.db
+
+# Simulator files stay local (only the folder placeholder is tracked)
+simulator/*
+!simulator/.gitkeep

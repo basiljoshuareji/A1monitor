@@ -6,7 +6,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterNextRen
 import { LimitStep } from '../../core/archive-points';
 import { DisplayPoint } from '../../core/decimate';
 import { ModeArea } from '../../core/mode-areas';
-import { splitByFlag } from '../../core/split-series';
+import { splitByFlag } from '../../core/split-series'; // the class that splits points into two data series
 import { ViewRange, inRightEdgeZone, timeAtPixel } from '../../core/zoom';
 
 echarts.use([LineChart, GridComponent, TooltipComponent, MarkLineComponent, MarkAreaComponent, DataZoomInsideComponent, CanvasRenderer]);
@@ -73,7 +73,7 @@ export interface ZoomRequest {
 export class MonitorChartComponent implements OnDestroy {
   readonly title = input.required<string>();
   readonly unit = input.required<string>();
-  readonly points = input.required<DisplayPoint[]>();
+  readonly points = input.required<DisplayPoint[]>(); // the input points
   readonly low = input<number | null>(null);
   readonly high = input<number | null>(null);
   /** The limits as steps, for the case that they changed inside the range; when given, they are drawn instead of low and high. */
@@ -136,9 +136,9 @@ export class MonitorChartComponent implements OnDestroy {
     if (this.wheelFrame !== null) {
       cancelAnimationFrame(this.wheelFrame);
     }
-    this.host().nativeElement.removeEventListener('wheel', this.onWheel, { capture: true });
+    this.host().nativeElement.removeEventListener('wheel', this.onWheel, { capture: true }); // releases the wheel listener
     this.observer?.disconnect();
-    this.chart?.dispose();
+    this.chart?.dispose(); // releases the instance of the echart created in line 199
     this.chart = null;
   }
 
@@ -256,7 +256,9 @@ export class MonitorChartComponent implements OnDestroy {
     const hasRange = Number.isFinite(lowest) && Number.isFinite(highest);
     const pad = hasRange ? (highest - lowest || 1) * 0.12 : 0;
 
+    // colouring-the-graph
     const { inRange, outOfRange } = splitByFlag(this.points());
+
     // A limit is only a dashed line; it has no text, so the graph stays calm.
     const limitLine = (value: number | null) => (value === null ? [] : [{ yAxis: value, label: { show: false } }]);
     // The simulation periods are a slightly darker area from the start to the end of each, with no text.
@@ -307,6 +309,7 @@ export class MonitorChartComponent implements OnDestroy {
         },
         dataZoom: [{ type: 'inside', xAxisIndex: 0, filterMode: 'none', start: 0, end: 100, zoomOnMouseWheel: false, moveOnMouseMove: true, moveOnMouseWheel: false }],
         series: [
+          //passes the green series to this.lineSeries('In range', inRange, ok).
           this.lineSeries('In range', inRange, ok),
           this.lineSeries('Out of range', outOfRange, bad),
           {
@@ -339,6 +342,8 @@ export class MonitorChartComponent implements OnDestroy {
   /// <param name="color">The line colour.</param>
   /// <Exceptions>None.</Exceptions>
   private lineSeries(name: string, data: (number | null)[][], color: string): object {
+    
+    //colours the echart line
     return { type: 'line', name, showSymbol: false, connectNulls: false, lineStyle: { width: 2, color }, itemStyle: { color }, data };
   }
 }

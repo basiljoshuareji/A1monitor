@@ -132,6 +132,7 @@ export class ApiService {
   /// <Exceptions>ApiError for a value outside the range or when the device is not in Simulation mode.</Exceptions>
   async simulationInput(temperature: number, pressure: number): Promise<void> {
     await this.call(this.http.post<void>('/api/simulation/input', { temperature, pressure }));
+    // goes to simulationController.cs (backend POST method)
   }
 
   /// <summary>Reads what a page needs straight after it loads.</summary>

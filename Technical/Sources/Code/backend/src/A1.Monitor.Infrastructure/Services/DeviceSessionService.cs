@@ -373,6 +373,7 @@ public sealed class DeviceSessionService : IDisposable
     /// </Exceptions>
     public async Task SendSimulationInputAsync(double temperature, double pressure, CancellationToken cancellationToken = default)
     {
+        //It checks the values, sends them to the device over the serial port, and remembers them for later.
         var errors = new List<string>();
         errors.AddRange(SettingsValidator.ValidateSimulationTemperature(temperature).Errors);
         errors.AddRange(SettingsValidator.ValidateSimulationPressure(pressure).Errors);
@@ -381,7 +382,7 @@ public sealed class DeviceSessionService : IDisposable
             throw new RequestValidationException(errors);
         }
 
-        await _exchangeLock.WaitAsync(cancellationToken);
+        await _exchangeLock.WaitAsync(cancellationToken); //allows only one serial conversation at a time.
         try
         {
             EnsureConnected();
@@ -391,6 +392,7 @@ public sealed class DeviceSessionService : IDisposable
                 throw new DeviceRejectedException(3);
             }
 
+            // sends two serial commands
             await ExpectAckUnlockedAsync(_protocol.FormatSetTemperature(temperature), cancellationToken);
             await ExpectAckUnlockedAsync(_protocol.FormatSetPressure(pressure), cancellationToken);
 
