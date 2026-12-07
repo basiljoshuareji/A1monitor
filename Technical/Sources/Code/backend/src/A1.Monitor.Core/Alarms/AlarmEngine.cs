@@ -21,6 +21,9 @@ public sealed class AlarmEngine
 {
     private readonly object _lock = new();
     private readonly Dictionary<AlarmQuantity, AlarmEvent> _active = new();
+    // There is only one AlarmEngine for the whole run. It is registered as a singleton in Program.cs, and
+    // its class header says "one instance must live for the whole run."
+    // So _active is one dictionary that lives as long as the app.
 
     /// <summary>A snapshot of the alarms that are active now, oldest first.</summary>
     public IReadOnlyList<AlarmEvent> ActiveAlarms

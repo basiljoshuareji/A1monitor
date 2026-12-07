@@ -1,5 +1,4 @@
 using System.Globalization;
-using A1.Monitor.Core.Conversion;
 using A1.Monitor.Core.Device;
 using A1.Monitor.Core.Settings;
 using Serilog;
@@ -22,10 +21,11 @@ namespace A1.Monitor.Tests.Support;
 /// follow a fixed window (temperature 20 to 30 C, pressure 400 to 900 hPa);
 /// no NOTIFY lines are sent. Runtime mode produces a smooth temperature
 /// (20 to 30 C, 60 s period) and pressure (400 to 900 hPa, 90 s period) from
-/// the clock; Simulation mode holds the values set by the software. One
-/// deliberate difference: the mock refuses a bad unit with ACK 1, where the
-/// simulator accepts it. Commands are case-sensitive, units and on/off are
-/// not. Calibration commands get ACK 2 (out of scope). The reply is raised
+/// the clock; Simulation mode holds the values set by the software. Only the
+/// units the software uses are supported: C for temperature and mbar for
+/// pressure; any other unit is refused with ACK 1 (the simulator accepts it),
+/// and the unit commands are unknown commands. Commands are case-sensitive,
+/// units and on/off are not. Calibration commands get ACK 2 (out of scope). The reply is raised
 /// through LineReceived before SendLineAsync returns.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
@@ -51,8 +51,6 @@ public sealed class MockDevice : ISerialDevice
 
     private bool _connected;
     private bool _simulationMode;
-    private bool _temperatureInCelsius = true;
-    private bool _pressureInMbar = true;
     private double _simulatedTemperature = 25.0;
     private double _simulatedPressure = 650.0;
 
@@ -239,24 +237,6 @@ public sealed class MockDevice : ISerialDevice
             case "pressure":
                 return SetSimulatedValue(args, isTemperature: false);
 
-            case "temperatureUnit":
-                if (args.Length != 1 || !TryParseTemperatureUnit(args[0], out var celsius))
-                {
-                    return 1;
-                }
-
-                _temperatureInCelsius = celsius;
-                return 0;
-
-            case "pressureUnit":
-                if (args.Length != 1 || !TryParsePressureUnit(args[0], out var mbar))
-                {
-                    return 1;
-                }
-
-                _pressureInMbar = mbar;
-                return 0;
-
             case "buzzer":
                 return args.Length == 1
                     && (args[0].Equals("on", StringComparison.OrdinalIgnoreCase) || args[0].Equals("off", StringComparison.OrdinalIgnoreCase))
@@ -333,12 +313,6 @@ public sealed class MockDevice : ISerialDevice
             case "pressureThreshold": // the simulator returns the current value here
                 return FormatPressureAnswer(CurrentPressure(), args);
 
-            case "temperatureUnit":
-                return args.Length == 0 ? "RSP " + (_temperatureInCelsius ? "C" : "F") : "ACK 1";
-
-            case "pressureUnit":
-                return args.Length == 0 ? "RSP " + (_pressureInMbar ? "hPa" : "PSI") : "ACK 1";
-
             case "alarmStatus":
                 if (args.Length != 0)
                 {
@@ -367,157 +341,86 @@ public sealed class MockDevice : ISerialDevice
     private static bool IsOutside(double value, double low, double high) => value < low || value > high;
 
     /// <summary>
-    /// Builds the reply to "get temperature" in the unit that is set or the unit named in the command.
+    /// Builds the reply to "get temperature", always in Celsius.
     /// </summary>
     /// <returns>A line such as "RSP 25.00 C", or "ACK 1" when the arguments are not valid.</returns>
     /// <param name="celsius">The temperature in degrees Celsius.</param>
-    /// <param name="args">The optional unit given in the command.</param>
+    /// <param name="args">The optional unit given in the command; only C is accepted.</param>
     /// <Exceptions>
     /// None.
     /// </Exceptions>
     /// <remarks>
-    /// The caller holds the lock. The number has two decimals and uses the invariant culture.
+    /// The number has two decimals and uses the invariant culture.
     /// </remarks>
-    private string FormatTemperatureAnswer(double celsius, string[] args)
+    private static string FormatTemperatureAnswer(double celsius, string[] args)
     {
-        var useCelsius = _temperatureInCelsius;
-        if (args.Length > 1 || (args.Length == 1 && !TryParseTemperatureUnit(args[0], out useCelsius)))
+        if (args.Length > 1 || (args.Length == 1 && !IsUnit(args[0], "C")))
         {
             return "ACK 1";
         }
 
-        var value = useCelsius ? celsius : UnitConverter.CelsiusToFahrenheit(celsius);
-        return string.Create(CultureInfo.InvariantCulture, $"RSP {value:F2} {(useCelsius ? "C" : "F")}");
+        return string.Create(CultureInfo.InvariantCulture, $"RSP {celsius:F2} C");
     }
 
     /// <summary>
-    /// Builds the reply to "get pressure" in the unit that is set or the unit named in the command.
+    /// Builds the reply to "get pressure", always in mbar.
     /// </summary>
     /// <returns>A line such as "RSP 650.00 hPa", or "ACK 1" when the arguments are not valid.</returns>
     /// <param name="mbar">The pressure in mbar.</param>
-    /// <param name="args">The optional unit given in the command.</param>
+    /// <param name="args">The optional unit given in the command; only mbar is accepted.</param>
     /// <Exceptions>
     /// None.
     /// </Exceptions>
     /// <remarks>
-    /// The caller holds the lock. The default unit label is hPa; naming mbar in
-    /// the command gives MBAR (as the simulator does). The number has two decimals
-    /// and uses the invariant culture.
+    /// The default unit label is hPa; naming mbar in the command gives MBAR (as
+    /// the simulator does). The number has two decimals and uses the invariant culture.
     /// </remarks>
-    private string FormatPressureAnswer(double mbar, string[] args)
+    private static string FormatPressureAnswer(double mbar, string[] args)
     {
-        var useMbar = _pressureInMbar;
-        var label = _pressureInMbar ? "hPa" : "PSI";
-        if (args.Length > 1 || (args.Length == 1 && !TryParsePressureUnit(args[0], out useMbar)))
+        if (args.Length > 1 || (args.Length == 1 && !IsUnit(args[0], "mbar")))
         {
             return "ACK 1";
         }
 
-        if (args.Length == 1)
-        {
-            label = useMbar ? "MBAR" : "PSI";
-        }
-
-        var value = useMbar ? mbar : UnitConverter.MbarToPsi(mbar);
-        return string.Create(CultureInfo.InvariantCulture, $"RSP {value:F2} {label}");
+        var label = args.Length == 1 ? "MBAR" : "hPa";
+        return string.Create(CultureInfo.InvariantCulture, $"RSP {mbar:F2} {label}");
     }
 
     /// <summary>
-    /// Reads the arguments "value [unit]" of a set command and converts the value to Celsius or mbar.
+    /// Reads the arguments "value [unit]" of a set command.
     /// </summary>
-    /// <returns>True when the arguments are valid; false for a missing or non-finite number, an unknown unit or too many words.</returns>
+    /// <returns>True when the arguments are valid; false for a missing or non-finite number, a unit other than C or mbar, or too many words.</returns>
     /// <param name="args">The words after the command name.</param>
-    /// <param name="isTemperature">True to read a temperature, false to read a pressure.</param>
+    /// <param name="isTemperature">True to read a temperature (unit C), false to read a pressure (unit mbar).</param>
     /// <param name="value">Receives the value in Celsius or mbar; 0 when the arguments are not valid.</param>
     /// <Exceptions>
     /// None.
     /// </Exceptions>
-    /// <remarks>
-    /// The caller holds the lock. Without a unit word, the unit that is set on the mock is used.
-    /// </remarks>
-    private bool TryReadValue(string[] args, bool isTemperature, out double value)
+    private static bool TryReadValue(string[] args, bool isTemperature, out double value)
     {
         value = 0;
         if (args.Length is < 1 or > 2
             || !double.TryParse(args[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
-            || !double.IsFinite(number))
+            || !double.IsFinite(number)
+            || (args.Length == 2 && !IsUnit(args[1], isTemperature ? "C" : "mbar")))
         {
             return false;
         }
 
-        if (isTemperature)
-        {
-            var celsius = _temperatureInCelsius;
-            if (args.Length == 2 && !TryParseTemperatureUnit(args[1], out celsius))
-            {
-                return false;
-            }
-
-            value = celsius ? number : UnitConverter.FahrenheitToCelsius(number);
-            return true;
-        }
-
-        var mbar = _pressureInMbar;
-        if (args.Length == 2 && !TryParsePressureUnit(args[1], out mbar))
-        {
-            return false;
-        }
-
-        value = mbar ? number : UnitConverter.PsiToMbar(number);
+        value = number;
         return true;
     }
 
     /// <summary>
-    /// Reads a temperature unit word, C or F, in any letter case.
+    /// Tells whether a word is the given unit, in any letter case.
     /// </summary>
-    /// <returns>True when the word is a known unit.</returns>
+    /// <returns>True when the word matches the unit.</returns>
     /// <param name="text">The word to read.</param>
-    /// <param name="celsius">Receives true for C and false for F; true when the word is not a unit.</param>
+    /// <param name="unit">The unit expected, C or mbar.</param>
     /// <Exceptions>
     /// None.
     /// </Exceptions>
-    private static bool TryParseTemperatureUnit(string text, out bool celsius)
-    {
-        celsius = true;
-        if (text.Equals("C", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (text.Equals("F", StringComparison.OrdinalIgnoreCase))
-        {
-            celsius = false;
-            return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Reads a pressure unit word, mbar or psi, in any letter case.
-    /// </summary>
-    /// <returns>True when the word is a known unit.</returns>
-    /// <param name="text">The word to read.</param>
-    /// <param name="mbar">Receives true for mbar and false for psi; true when the word is not a unit.</param>
-    /// <Exceptions>
-    /// None.
-    /// </Exceptions>
-    private static bool TryParsePressureUnit(string text, out bool mbar)
-    {
-        mbar = true;
-        if (text.Equals("mbar", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (text.Equals("psi", StringComparison.OrdinalIgnoreCase))
-        {
-            mbar = false;
-            return true;
-        }
-
-        return false;
-    }
+    private static bool IsUnit(string text, string unit) => text.Equals(unit, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Gives the temperature the device would measure now.

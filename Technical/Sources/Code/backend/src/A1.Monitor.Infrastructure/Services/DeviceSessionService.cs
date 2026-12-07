@@ -414,7 +414,8 @@ public sealed class DeviceSessionService : IDisposable
     /// <returns>The temperature in degrees Celsius and the pressure in mbar.</returns>
     /// <param name="cancellationToken">Cancels the commands.</param>
     /// <Exceptions>
-    /// DeviceNotConnectedException, DeviceTimeoutException, DeviceRejectedException or DeviceProtocolException.
+    /// DeviceNotConnectedException, DeviceTimeoutException, DeviceRejectedException, DeviceUnitException
+    /// (a reading in a unit other than C or mbar) or DeviceProtocolException.
     /// </Exceptions>
     public async Task<(double Temperature, double Pressure)> ReadValuesAsync(CancellationToken cancellationToken = default)
     {
@@ -428,7 +429,7 @@ public sealed class DeviceSessionService : IDisposable
             if (temperatureReply is not ResponseMessage temperatureResponse
                 || !_protocol.TryGetTemperatureCelsius(temperatureResponse, out var temperature))
             {
-                throw ToFailure(temperatureCommand, temperatureReply);
+                throw ToReadingFailure("temperature", "C", temperatureCommand, temperatureReply);
             }
 
             var pressureCommand = _protocol.FormatGetPressure();
@@ -436,7 +437,7 @@ public sealed class DeviceSessionService : IDisposable
             if (pressureReply is not ResponseMessage pressureResponse
                 || !_protocol.TryGetPressureMbar(pressureResponse, out var pressure))
             {
-                throw ToFailure(pressureCommand, pressureReply);
+                throw ToReadingFailure("pressure", "mbar", pressureCommand, pressureReply);
             }
 
             return (temperature, pressure);
@@ -567,6 +568,35 @@ public sealed class DeviceSessionService : IDisposable
         }
 
         throw ToFailure(command, reply);
+    }
+
+    /// <summary>
+    /// Turns a reading reply that could not be used into an exception, naming the unit when that was the problem.
+    /// </summary>
+    /// <returns>
+    /// A DeviceUnitException when the reply is a number in another unit; otherwise what ToFailure returns. The caller throws it.
+    /// </returns>
+    /// <param name="quantity">What was read: "temperature" or "pressure".</param>
+    /// <param name="expectedUnit">The unit the software asked for, for the message.</param>
+    /// <param name="command">The command that was sent.</param>
+    /// <param name="reply">The reply that was received.</param>
+    /// <Exceptions>
+    /// None. The exception is returned, not thrown.
+    /// </Exceptions>
+    /// <remarks>
+    /// A reply in the wrong unit is logged as a warning with the unit it carried.
+    /// </remarks>
+    private DeviceException ToReadingFailure(string quantity, string expectedUnit, string command, DeviceMessage reply)
+    {
+        if (reply is ResponseMessage response && _protocol.TryGetReadingUnit(response, out var unit))
+        {
+            _logger.Warning(
+                "The device sent the {Quantity} in '{Unit}' for '{Command}' (reply '{Reply}'); only {Expected} is accepted.",
+                quantity, unit, command, reply.RawLine.Trim(), expectedUnit);
+            return new DeviceUnitException(quantity, unit, expectedUnit, command, reply.RawLine);
+        }
+
+        return ToFailure(command, reply);
     }
 
     /// <summary>

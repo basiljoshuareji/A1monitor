@@ -63,18 +63,6 @@ public interface IDeviceProtocol
     /// </Exceptions>
     string FormatSetPressure(double mbar);
 
-    /// <summary>Builds "set temperatureUnit C|F".</summary>
-    /// <returns>The command line.</returns>
-    /// <param name="unit">The unit to set.</param>
-    /// <Exceptions>ArgumentOutOfRangeException for an unknown unit.</Exceptions>
-    string FormatSetTemperatureUnit(TemperatureUnit unit);
-
-    /// <summary>Builds "set pressureUnit psi|mbar".</summary>
-    /// <returns>The command line.</returns>
-    /// <param name="unit">The unit to set.</param>
-    /// <Exceptions>ArgumentOutOfRangeException for an unknown unit.</Exceptions>
-    string FormatSetPressureUnit(PressureUnit unit);
-
     /// <summary>Builds "set buzzer on|off".</summary>
     /// <returns>The command line.</returns>
     /// <param name="on">True for on, false for off.</param>
@@ -106,22 +94,34 @@ public interface IDeviceProtocol
     bool TryGetMode(ResponseMessage response, out DeviceMode mode);
 
     /// <summary>
-    /// Reads a temperature answer and converts it to Celsius.
+    /// Reads a temperature answer in Celsius.
     /// </summary>
-    /// <returns>True when the answer holds a number and a unit; false otherwise.</returns>
+    /// <returns>True when the answer holds a number and the unit C; false otherwise.</returns>
     /// <param name="response">The parsed answer.</param>
     /// <param name="celsius">The value in degrees Celsius.</param>
     /// <Exceptions>None.</Exceptions>
     bool TryGetTemperatureCelsius(ResponseMessage response, out double celsius);
 
     /// <summary>
-    /// Reads a pressure answer and converts it to mbar.
+    /// Reads a pressure answer in mbar (hPa is the same value).
     /// </summary>
-    /// <returns>True when the answer holds a number and a unit; false otherwise.</returns>
+    /// <returns>True when the answer holds a number and the unit mbar or hPa; false otherwise.</returns>
     /// <param name="response">The parsed answer.</param>
     /// <param name="mbar">The value in mbar.</param>
     /// <Exceptions>None.</Exceptions>
     bool TryGetPressureMbar(ResponseMessage response, out double mbar);
+
+    /// <summary>
+    /// Reads the unit word of a "value unit" answer, whatever the unit is.
+    /// </summary>
+    /// <returns>True when the answer holds a number followed by a unit word; false otherwise.</returns>
+    /// <param name="response">The parsed answer.</param>
+    /// <param name="unit">The unit word as the device sent it; empty when the answer is not valid.</param>
+    /// <Exceptions>None.</Exceptions>
+    /// <remarks>
+    /// Used to tell a reading in the wrong unit apart from a reply that makes no sense.
+    /// </remarks>
+    bool TryGetReadingUnit(ResponseMessage response, out string unit);
 
     /// <summary>
     /// Reads the answer to "get alarmStatus".

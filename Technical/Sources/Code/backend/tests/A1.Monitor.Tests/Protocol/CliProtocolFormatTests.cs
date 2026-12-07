@@ -101,28 +101,14 @@ public class CliProtocolFormatTests
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _protocol.FormatSetPressure(double.PositiveInfinity));
     }
 
-    /// <summary>Unit and buzzer commands match the CLI document.</summary>
+    /// <summary>Buzzer commands match the CLI document.</summary>
     /// <returns>Nothing.</returns>
     /// <Exceptions>None.</Exceptions>
     [TestMethod]
-    public void Unit_And_Buzzer_Commands()
+    public void Buzzer_Commands()
     {
-        Assert.AreEqual("set temperatureUnit C", _protocol.FormatSetTemperatureUnit(TemperatureUnit.Celsius));
-        Assert.AreEqual("set temperatureUnit F", _protocol.FormatSetTemperatureUnit(TemperatureUnit.Fahrenheit));
-        Assert.AreEqual("set pressureUnit mbar", _protocol.FormatSetPressureUnit(PressureUnit.Mbar));
-        Assert.AreEqual("set pressureUnit psi", _protocol.FormatSetPressureUnit(PressureUnit.Psi));
         Assert.AreEqual("set buzzer on", _protocol.FormatSetBuzzer(true));
         Assert.AreEqual("set buzzer off", _protocol.FormatSetBuzzer(false));
-    }
-
-    /// <summary>An unknown unit value is refused.</summary>
-    /// <returns>Nothing.</returns>
-    /// <Exceptions>None.</Exceptions>
-    [TestMethod]
-    public void UnknownUnit_IsRefused()
-    {
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _protocol.FormatSetTemperatureUnit((TemperatureUnit)9));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _protocol.FormatSetPressureUnit((PressureUnit)9));
     }
 
     /// <summary>No built command ever contains a line break, so a second command cannot be smuggled in.</summary>

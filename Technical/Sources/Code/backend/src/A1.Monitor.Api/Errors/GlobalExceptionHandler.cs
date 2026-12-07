@@ -92,6 +92,9 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             case DeviceTimeoutException timeout:
                 return Create(StatusCodes.Status504GatewayTimeout, "The device did not answer.", timeout.Message);
 
+            case DeviceUnitException unit:
+                return Create(StatusCodes.Status502BadGateway, "The device sent a reading in the wrong unit.", unit.Message);
+
             case DeviceProtocolException protocol:
                 return Create(StatusCodes.Status502BadGateway, "The device reply was not understood.", protocol.Message);
 

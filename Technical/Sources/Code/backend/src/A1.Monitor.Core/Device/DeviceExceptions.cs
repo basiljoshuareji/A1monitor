@@ -134,3 +134,52 @@ public sealed class DeviceProtocolException : DeviceException
     /// <summary>The reply that was received.</summary>
     public string Reply { get; }
 }
+
+//////////////////////////////////////////////////////////////////////////
+/// <summary>
+/// The device sent a reading in a unit that the software does not accept.
+/// </summary>
+/// <remarks>
+/// The software asks for every reading in C or mbar, so this means the
+/// device ignored the unit in the command. The device is alive, so this is
+/// not counted as "not answering".
+/// </remarks>
+//////////////////////////////////////////////////////////////////////////
+public sealed class DeviceUnitException : DeviceException
+{
+    /// <summary>
+    /// Creates the exception.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="quantity">What was read, such as "temperature" or "pressure".</param>
+    /// <param name="receivedUnit">The unit the device sent.</param>
+    /// <param name="expectedUnit">The unit the software accepts.</param>
+    /// <param name="command">The command that was sent (for the log).</param>
+    /// <param name="reply">The reply that was received (for the log).</param>
+    /// <Exceptions>None.</Exceptions>
+    public DeviceUnitException(string quantity, string receivedUnit, string expectedUnit, string command, string reply)
+        : base($"The device sent the {quantity} in {receivedUnit}, but the software accepts only {expectedUnit}. "
+            + $"Please set the {quantity} unit of the device to {expectedUnit}.")
+    {
+        Quantity = quantity;
+        ReceivedUnit = receivedUnit;
+        ExpectedUnit = expectedUnit;
+        Command = command;
+        Reply = reply;
+    }
+
+    /// <summary>What was read, such as "temperature" or "pressure".</summary>
+    public string Quantity { get; }
+
+    /// <summary>The unit the device sent.</summary>
+    public string ReceivedUnit { get; }
+
+    /// <summary>The unit the software accepts.</summary>
+    public string ExpectedUnit { get; }
+
+    /// <summary>The command that was sent.</summary>
+    public string Command { get; }
+
+    /// <summary>The reply that was received.</summary>
+    public string Reply { get; }
+}

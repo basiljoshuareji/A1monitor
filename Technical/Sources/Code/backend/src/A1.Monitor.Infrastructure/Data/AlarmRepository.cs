@@ -65,6 +65,9 @@ public sealed class AlarmRepository : IAlarmRepository
     /// <inheritdoc />
     public async Task<int> CloseOpenAsync(CancellationToken cancellationToken = default)
     {
+        // Program.cs calls CloseOpenAsync at startup.
+        // It finds alarms left open by a previous run, for example after a crash or a forced stop, and
+        // ends them at the time of the last saved sample, or at their own start time if no later sample exists.
         await using var db = await _factory.CreateDbContextAsync(cancellationToken);
         var open = await db.Alarms.Where(a => a.EndUtc == null).ToListAsync(cancellationToken);
         if (open.Count == 0)

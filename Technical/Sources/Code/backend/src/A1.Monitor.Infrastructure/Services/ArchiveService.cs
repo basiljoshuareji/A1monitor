@@ -27,7 +27,7 @@ public sealed class ArchiveService
     /// <summary>The largest point budget that is accepted.</summary>
     public const int MaxMaxPoints = 20000;
 
-    /// <summary>The most samples that one query may load.</summary>
+    /// <summary>The most samples that one query may load: the largest number of rows retrieved from the database at a time.</summary>
     public const int MaxRows = 500_000;
 
     /// <summary>
@@ -113,6 +113,7 @@ public sealed class ArchiveService
             throw new RequestValidationException(errors);
         }
 
+        // if archive query is more than 500_000 rows
         var samples = await _samples.GetRangeAsync(fromUtc, toUtc, MaxRows + 1, cancellationToken);
         if (samples.Count > MaxRows)
         {

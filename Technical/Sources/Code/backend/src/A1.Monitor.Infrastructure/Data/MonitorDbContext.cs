@@ -80,6 +80,8 @@ public class MonitorDbContext : DbContext
                 .HasComputedColumnSql("DATEADD(MINUTE, 330, [EndUtc])");
             entity.Property(a => a.Quantity).HasConversion<string>().HasMaxLength(16);
             entity.Property(a => a.Type).HasConversion<string>().HasMaxLength(16);
+            // An index on StartUtc, because the archive query (AlarmRepository.GetRangeAsync) filters and sorts
+            // by StartUtc. HasDatabaseName sets the index's name in the database.
             entity.HasIndex(a => a.StartUtc).HasDatabaseName("IX_Alarms_StartUtc");
         });
     }

@@ -154,11 +154,13 @@ public sealed class AcquisitionService : BackgroundService
         var changes = _alarmEngine.Evaluate(now, shownTemperature, shownPressure, settings.TemperatureRange(), settings.PressureRange());
         _liveState.Update(live, _alarmEngine.ActiveAlarms);
 
+        // Records alarm events in the database: a new row when an alarm starts, and the end time when it ends.
         foreach (var change in changes)
         {
             await SaveAsync(token => _alarms.SaveAsync(change.Alarm, token), "alarm");
         }
 
+        // Calls SignalRLiveNotifier.SampleAsync, which broadcasts the sample to the browsers.
         await _notifier.SampleAsync(live);
         foreach (var change in changes)
         {
@@ -169,9 +171,11 @@ public sealed class AcquisitionService : BackgroundService
                 change.Alarm.Type,
                 change.Alarm.Value,
                 change.Alarm.Limit);
+            // Calls SignalRLiveNotifier.AlarmAsync, which broadcasts the alarm to the browsers.
             await _notifier.AlarmAsync(change);
         }
 
+        // Writes the sample to the database.
         await SaveAsync(token => _samples.AddAsync(sample, token), "sample");
 
         _consecutiveFailures = 0;

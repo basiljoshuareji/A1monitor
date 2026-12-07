@@ -48,6 +48,7 @@ var loggerConfiguration = new LoggerConfiguration()
     .Enrich.FromLogContext();
 if (!builder.Environment.IsEnvironment("Testing")) //logs are not saved for testing
 {
+    // the path is %APPDATA%\A1Monitor\logs
     var logDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "A1Monitor", "logs");
     loggerConfiguration.WriteTo.File(
         Path.Combine(logDirectory, "monitor-.log"),
@@ -66,6 +67,7 @@ builder.Host.UseSerilog(logger);
 
 try
 {
+    // to make db connection, we need connection string
     var connectionString = builder.Configuration.GetConnectionString("Monitor");
     if (string.IsNullOrWhiteSpace(connectionString))
     {
@@ -73,6 +75,7 @@ try
             "The database connection string is missing. Set it with: dotnet user-secrets set \"ConnectionStrings:Monitor\" \"<connection string>\" (or the environment variable ConnectionStrings__Monitor).");
     }
 
+    // singleton scope for logging and timeprovider. 
     var services = builder.Services;
     services.AddSingleton<Serilog.ILogger>(logger);
     services.AddSingleton(TimeProvider.System);
@@ -96,7 +99,13 @@ try
     services.AddSingleton<ISerialDevice>(sp => new SerialPortDevice(sp.GetRequiredService<Serilog.ILogger>()));
 
     // Application services
+    //This block registers the backend's main services with dependency injection and starts the polling loop.
+    
+    // turns on SignalR
     services.AddSignalR().AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    
+    //any class that asks for ILiveNotifier gets the SignalR implementation. 
+    // This is how AcquisitionService reaches the browsers without knowing about SignalR.
     services.AddSingleton<ILiveNotifier, SignalRLiveNotifier>();
     services.AddSingleton(sp => new DeviceSessionService(
         sp.GetRequiredService<ISerialDevice>(),
@@ -121,6 +130,7 @@ try
     {
         services.AddHostedService(sp => sp.GetRequiredService<AcquisitionService>());
     }
+
 
     // Web
     services
@@ -197,7 +207,7 @@ try
     }
 
     app.MapControllers();
-    app.MapHub<MonitorHub>("/hubs/monitor");
+    app.MapHub<MonitorHub>("/hubs/monitor"); // The browser connects to /hubs/monitor (MonitorHub).
 
     await app.RunAsync();
 }
@@ -226,4 +236,3 @@ return 0;
 public partial class Program
 {
 }
-// to write tests, making this class public

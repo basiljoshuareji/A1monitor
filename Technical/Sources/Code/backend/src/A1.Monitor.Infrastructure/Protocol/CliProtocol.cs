@@ -1,5 +1,4 @@
 using System.Globalization;
-using A1.Monitor.Core.Conversion;
 using A1.Monitor.Core.Device;
 using A1.Monitor.Core.Models;
 
@@ -49,28 +48,6 @@ public sealed class CliProtocol : IDeviceProtocol
 
     /// <inheritdoc />
     public string FormatSetPressure(double mbar) => $"set pressure {Number(mbar)} mbar";
-
-    /// <inheritdoc />
-    public string FormatSetTemperatureUnit(TemperatureUnit unit)
-    {
-        return unit switch
-        {
-            TemperatureUnit.Celsius => "set temperatureUnit C",
-            TemperatureUnit.Fahrenheit => "set temperatureUnit F",
-            _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, "Unknown temperature unit."),
-        };
-    }
-
-    /// <inheritdoc />
-    public string FormatSetPressureUnit(PressureUnit unit)
-    {
-        return unit switch
-        {
-            PressureUnit.Mbar => "set pressureUnit mbar",
-            PressureUnit.Psi => "set pressureUnit psi",
-            _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, "Unknown pressure unit."),
-        };
-    }
 
     /// <inheritdoc />
     public string FormatSetBuzzer(bool on) => on ? "set buzzer on" : "set buzzer off";
@@ -148,15 +125,10 @@ public sealed class CliProtocol : IDeviceProtocol
             return false;
         }
 
+        // Only Celsius is accepted: the software always asks for "get temperature C".
         if (unit.Equals("C", StringComparison.OrdinalIgnoreCase))
         {
             celsius = value;
-            return true;
-        }
-
-        if (unit.Equals("F", StringComparison.OrdinalIgnoreCase))
-        {
-            celsius = UnitConverter.FahrenheitToCelsius(value);
             return true;
         }
 
@@ -179,13 +151,13 @@ public sealed class CliProtocol : IDeviceProtocol
             return true;
         }
 
-        if (unit.Equals("PSI", StringComparison.OrdinalIgnoreCase))
-        {
-            mbar = UnitConverter.PsiToMbar(value);
-            return true;
-        }
-
         return false;
+    }
+
+    /// <inheritdoc />
+    public bool TryGetReadingUnit(ResponseMessage response, out string unit)
+    {
+        return TryReadValueAndUnit(response, out _, out unit);
     }
 
     /// <inheritdoc />

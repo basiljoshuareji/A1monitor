@@ -357,6 +357,33 @@ public class DeviceSessionServiceTests
         Assert.AreEqual(reply, error.Reply);
     }
 
+    /// <summary>A reading in a unit other than C or mbar is a unit error that names both units, not a general protocol error.</summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="command">A test input; see the DataRow attributes.</param>
+    /// <param name="reply">A test input; see the DataRow attributes.</param>
+    /// <param name="quantity">A test input; see the DataRow attributes.</param>
+    /// <param name="received">A test input; see the DataRow attributes.</param>
+    /// <param name="expected">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    [DataRow("get temperature C", "RSP 77.00 F", "temperature", "F", "C")]
+    [DataRow("get pressure mbar", "RSP 5.80 PSI", "pressure", "PSI", "mbar")]
+    public async Task AReadingInAnotherUnit_IsAUnitError(string command, string reply, string quantity, string received, string expected)
+    {
+        var device = new ScriptedDevice { Responder = Healthy };
+        var session = CreateWithScripted(device);
+        await session.ConnectAsync(null);
+        device.Responder = sent => sent == command ? new[] { reply } : Healthy(sent);
+
+        var error = await Assert.ThrowsExactlyAsync<DeviceUnitException>(() => session.ReadValuesAsync());
+
+        Assert.AreEqual(quantity, error.Quantity);
+        Assert.AreEqual(received, error.ReceivedUnit);
+        Assert.AreEqual(expected, error.ExpectedUnit);
+        Assert.AreEqual(reply, error.Reply);
+        StringAssert.Contains(error.Message, $"in {received}, but the software accepts only {expected}");
+    }
+
     /// <summary>An ACK in place of a value is reported as a refusal with its status code.</summary>
     /// <returns>Nothing.</returns>
     /// <Exceptions>None.</Exceptions>

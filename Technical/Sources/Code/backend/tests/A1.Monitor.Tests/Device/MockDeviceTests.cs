@@ -155,11 +155,13 @@ public class MockDeviceTests
     [DataRow("set temperature 23 C extra")]
     [DataRow("set temperature NaN")]
     [DataRow("set pressure 100 bar")]
-    [DataRow("set temperatureUnit K")]
-    [DataRow("set pressureUnit bar")]
+    [DataRow("set temperature 77 F")]
+    [DataRow("set pressure 10 psi")]
     [DataRow("set buzzer maybe")]
     [DataRow("set runtimeMode now")]
     [DataRow("get temperature K")]
+    [DataRow("get temperature F")]
+    [DataRow("get pressure psi")]
     [DataRow("get mode now")]
     public async Task BadArguments_GiveStatus1(string command)
     {
@@ -180,6 +182,8 @@ public class MockDeviceTests
     [DataRow("set pressureThreshold 800 mbar")]
     [DataRow("set calibrationMode")]
     [DataRow("set calibrationValue")]
+    [DataRow("set temperatureUnit F")]
+    [DataRow("set pressureUnit psi")]
     [DataRow("hello")]
     [DataRow("hello world")]
     [DataRow("set")]
@@ -213,47 +217,18 @@ public class MockDeviceTests
         Assert.AreEqual("ACK 2", await Send("GET mode"));
     }
 
-    /// <summary>The temperature unit can be changed, and a unit in the command wins.</summary>
-    /// <returns>Nothing.</returns>
-    /// <Exceptions>None.</Exceptions>
-    [TestMethod]
-    public async Task TemperatureUnit_CanBeChanged()
-    {
-        Assert.AreEqual("RSP C", await Send("get temperatureUnit"));
-        Assert.AreEqual("ACK 0", await Send("set temperatureUnit F"));
-        Assert.AreEqual("RSP F", await Send("get temperatureUnit"));
-        Assert.AreEqual("RSP 77.00 F", await Send("get temperature"));
-        Assert.AreEqual("RSP 25.00 C", await Send("get temperature C"));
-    }
-
     /// <summary>
-    /// The pressure unit can be changed. As on the simulator, the default unit is shown as hPa,
-    /// naming mbar in a get command shows MBAR, and "set pressureUnit mbar" reads back as hPa.
+    /// The answers carry only Celsius and mbar. As on the simulator, pressure is shown as hPa
+    /// by default and as MBAR when the get command names mbar.
     /// </summary>
     /// <returns>Nothing.</returns>
     /// <Exceptions>None.</Exceptions>
     [TestMethod]
-    public async Task PressureUnit_CanBeChanged()
+    public async Task Answers_AreInCelsiusAndMbar()
     {
-        Assert.AreEqual("RSP hPa", await Send("get pressureUnit"));
-        Assert.AreEqual("ACK 0", await Send("set pressureUnit psi"));
-        Assert.AreEqual("RSP PSI", await Send("get pressureUnit"));
-        Assert.AreEqual("RSP 9.43 PSI", await Send("get pressure"));
-        Assert.AreEqual("RSP 650.00 MBAR", await Send("get pressure mbar"));
-        Assert.AreEqual("ACK 0", await Send("set pressureUnit mbar"));
-        Assert.AreEqual("RSP hPa", await Send("get pressureUnit"));
-    }
-
-    /// <summary>A value that is sent in Fahrenheit is stored in Celsius.</summary>
-    /// <returns>Nothing.</returns>
-    /// <Exceptions>None.</Exceptions>
-    [TestMethod]
-    public async Task ValueInFahrenheit_IsConverted()
-    {
-        await Send("set simulationMode");
-
-        Assert.AreEqual("ACK 0", await Send("set temperature 77 F"));
         Assert.AreEqual("RSP 25.00 C", await Send("get temperature C"));
+        Assert.AreEqual("RSP 650.00 hPa", await Send("get pressure"));
+        Assert.AreEqual("RSP 650.00 MBAR", await Send("get pressure mbar"));
     }
 
     /// <summary>

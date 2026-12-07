@@ -120,7 +120,7 @@ public class CliProtocolParseTests
         Assert.AreEqual(expectedMode, mode);
     }
 
-    /// <summary>Temperature answers are read and converted to Celsius.</summary>
+    /// <summary>Temperature answers are read in Celsius; any other unit is refused.</summary>
     /// <returns>Nothing.</returns>
     /// <param name="line">A test input; see the DataRow attributes.</param>
     /// <param name="expectedOk">A test input; see the DataRow attributes.</param>
@@ -129,7 +129,7 @@ public class CliProtocolParseTests
     [TestMethod]
     [DataRow("RSP 25.5 C", true, 25.5)]
     [DataRow("RSP -3 C", true, -3.0)]
-    [DataRow("RSP 77 F", true, 25.0)]
+    [DataRow("RSP 77 F", false, 0.0)]
     [DataRow("RSP 25 K", false, 0.0)]
     [DataRow("RSP abc C", false, 0.0)]
     [DataRow("RSP NaN C", false, 0.0)]
@@ -147,7 +147,7 @@ public class CliProtocolParseTests
         }
     }
 
-    /// <summary>Pressure answers are read and converted to mbar.</summary>
+    /// <summary>Pressure answers are read in mbar (or hPa, the same value); any other unit is refused.</summary>
     /// <returns>Nothing.</returns>
     /// <param name="line">A test input; see the DataRow attributes.</param>
     /// <param name="expectedOk">A test input; see the DataRow attributes.</param>
@@ -157,7 +157,7 @@ public class CliProtocolParseTests
     [DataRow("RSP 650 MBAR", true, 650.0)]
     [DataRow("RSP 650.25 mbar", true, 650.25)]
     [DataRow("RSP 650 HPA", true, 650.0)]
-    [DataRow("RSP 10 PSI", true, 689.4757293168361)]
+    [DataRow("RSP 10 PSI", false, 0.0)]
     [DataRow("RSP 650 X", false, 0.0)]
     [DataRow("RSP 650", false, 0.0)]
     [DataRow("RSP Infinity MBAR", false, 0.0)]
@@ -170,6 +170,27 @@ public class CliProtocolParseTests
         {
             Assert.AreEqual(expected, mbar, 1e-6);
         }
+    }
+
+    /// <summary>The unit of a "value unit" answer is read whatever it is, so a wrong unit can be reported by name.</summary>
+    /// <returns>Nothing.</returns>
+    /// <param name="line">A test input; see the DataRow attributes.</param>
+    /// <param name="expectedOk">A test input; see the DataRow attributes.</param>
+    /// <param name="expectedUnit">A test input; see the DataRow attributes.</param>
+    /// <Exceptions>None.</Exceptions>
+    [TestMethod]
+    [DataRow("RSP 77 F", true, "F")]
+    [DataRow("RSP 10 PSI", true, "PSI")]
+    [DataRow("RSP 25.5 C", true, "C")]
+    [DataRow("RSP abc F", false, "")]
+    [DataRow("RSP 25", false, "")]
+    [DataRow("RSP ERROR", false, "")]
+    public void ReadingUnit_IsReadForAnyUnit(string line, bool expectedOk, string expectedUnit)
+    {
+        var response = (ResponseMessage)_protocol.Parse(line);
+
+        Assert.AreEqual(expectedOk, _protocol.TryGetReadingUnit(response, out var unit));
+        Assert.AreEqual(expectedUnit, unit);
     }
 
     /// <summary>
