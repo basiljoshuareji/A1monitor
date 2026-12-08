@@ -82,7 +82,7 @@ try
 
     // Data
     services.AddDbContextFactory<MonitorDbContext>(options => options.UseSqlServer(connectionString));
-    services.AddSingleton<ISampleRepository, SampleRepository>();
+    services.AddSingleton<ISampleRepository, SampleRepository>(); //This tells the container to create one SampleRepository and give it to anything that asks for an ISampleRepository
     services.AddSingleton<IAlarmRepository, AlarmRepository>();
 
     // Settings, alarms and live state

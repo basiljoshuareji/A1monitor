@@ -1,0 +1,1 @@
+select top 50 * from samples order by TimestampUtc desc;

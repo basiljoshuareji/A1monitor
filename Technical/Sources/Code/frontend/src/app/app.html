@@ -53,6 +53,11 @@
     }
   </nav>
 
+
+  <!-- Why switch instead of routing 
+   The shell stays on screen. The top bar, the alarm pop-ups and the "device not answering" pop-up sit outside the @switch, 
+   so they show on every tab without extra work. 
+   A router can do the same with a layout around <router-outlet>, but here it comes for free.-->
   @switch (tab()) {
     @case ('live') {
       <div class="live" role="tabpanel">
@@ -68,7 +73,7 @@
       </div>
     }
     @case ('archive') {
-      <div class="archive" role="tabpanel"><app-archive /></div>
+      <div class="archive" role="tabpanel"><app-archive /></div> <!--the ArchiveComponent constructor runs. -->
     }
     @case ('settings') {
       <div class="page" role="tabpanel"><app-settings-view /></div>

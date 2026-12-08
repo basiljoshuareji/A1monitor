@@ -43,6 +43,7 @@ public sealed class SignalRLiveNotifier : ILiveNotifier
     }
 
     /// <inheritdoc />
+    /// The 6 signalR events
     public Task SampleAsync(Sample sample) => SendAsync("sample", sample);
 
     /// <inheritdoc />
@@ -55,6 +56,7 @@ public sealed class SignalRLiveNotifier : ILiveNotifier
     public Task ModeChangedAsync(DeviceMode mode) => SendAsync("modeChanged", new { mode });
 
     /// <inheritdoc />
+    ///  The HTTP call makes the change, and SignalR only announces it.
     public Task ConfigChangedAsync(AppSettings settings) => SendAsync("configChanged", settings);
 
     /// <inheritdoc />
@@ -75,7 +77,7 @@ public sealed class SignalRLiveNotifier : ILiveNotifier
     {
         try
         {
-            await _hub.Clients.All.SendAsync(method, payload);
+            await _hub.Clients.All.SendAsync(method, payload); // all connected tabs
         }
         catch (Exception ex)
         {

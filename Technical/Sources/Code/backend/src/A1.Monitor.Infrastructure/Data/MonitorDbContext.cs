@@ -59,7 +59,7 @@ public class MonitorDbContext : DbContext
             entity.ToTable("Samples");
             entity.HasKey(s => s.Id);
             entity.Property(s => s.TimestampUtc).HasColumnType("datetime2").HasConversion(utc);
-            entity.Property(s => s.Mode).HasConversion<string>().HasMaxLength(16);
+            entity.Property(s => s.Mode).HasConversion<string>().HasMaxLength(16); // mode is a enum, its converted to string
             // Read-only helper for people reading the table in a SQL client: the same instant in IST (UTC+05:30).
             // A shadow property, so the C# model and the API keep using UTC only.
             entity.Property<DateTime>("TimestampIst").HasColumnType("datetime2")

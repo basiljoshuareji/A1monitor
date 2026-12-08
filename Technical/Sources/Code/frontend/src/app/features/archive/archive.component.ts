@@ -16,16 +16,16 @@ import { ArchiveTemperatureGraphComponent } from './archive-temperature-graph.co
 /// height, and the second column holds the "Archive" card (range and choice of limits) and, only
 /// while the user has chosen "the current limits", the same Limits card as the Live tab (without
 /// the reading rate), so the limits can be edited here. On a narrow window the second column moves
-/// below the graphs. This component owns the state of the tab (ArchiveStateService); each graph
-/// card keeps its own zoom and asks the backend for its own data. The tab opens with the last
-/// hour. A range that is refused or a database that is not available is shown in plain words and
+/// below the graphs. The state of the tab is kept in ArchiveStateService, which lives as long as
+/// the page, so leaving the tab and coming back shows the same range, limit choice, zoom and data;
+/// each graph card keeps its own zoom and asks the backend for its own data. The first time the
+/// tab is opened it shows the last hour. A range that is refused or a database that is not available is shown in plain words and
 /// does not stop the live monitoring.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
 @Component({
   selector: 'app-archive',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [ArchiveStateService],
   imports: [ArchiveTemperatureGraphComponent, ArchivePressureGraphComponent, ArchiveRangePanelComponent, ThresholdPanelComponent],
   template: `
     <div class="graphs">
@@ -85,11 +85,14 @@ export class ArchiveComponent {
   protected readonly state = inject(ArchiveStateService);
 
   /// <summary>
-  /// Creates the tab and chooses the last hour at once.
+  /// Creates the tab. The first time it chooses the last hour; after that the range that the user
+  /// chose before is kept.
   /// </summary>
   /// <returns>Nothing.</returns>
   /// <Exceptions>None.</Exceptions>
   constructor() {
-    this.state.chooseLast(60);
+    if (this.state.bounds() === null) {
+      this.state.chooseLast(60); //default choose last 1hour of data
+    }
   }
 }

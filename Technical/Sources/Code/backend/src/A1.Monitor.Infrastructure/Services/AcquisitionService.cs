@@ -151,6 +151,7 @@ public sealed class AcquisitionService : BackgroundService
         sample.ManualValues = held is not null;
         live.ManualValues = held is not null;
 
+        // check if the sample is in range or not
         var changes = _alarmEngine.Evaluate(now, shownTemperature, shownPressure, settings.TemperatureRange(), settings.PressureRange());
         _liveState.Update(live, _alarmEngine.ActiveAlarms);
 
@@ -176,6 +177,7 @@ public sealed class AcquisitionService : BackgroundService
         }
 
         // Writes the sample to the database.
+        // _samples is a object of ISampleRepository
         await SaveAsync(token => _samples.AddAsync(sample, token), "sample");
 
         _consecutiveFailures = 0;

@@ -425,6 +425,7 @@ public sealed class DeviceSessionService : IDisposable
             EnsureConnected();
 
             var temperatureCommand = _protocol.FormatGetTemperature();
+            // find the reply of temperatureCommand
             var temperatureReply = await ExchangeUnlockedAsync(temperatureCommand, cancellationToken);
             if (temperatureReply is not ResponseMessage temperatureResponse
                 || !_protocol.TryGetTemperatureCelsius(temperatureResponse, out var temperature))

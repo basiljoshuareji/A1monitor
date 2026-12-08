@@ -19,6 +19,10 @@ public sealed class LineAssembler
     /// <summary>The longest line that is kept; longer text is treated as noise.</summary>
     public const int MaxLineLength = 1024;
 
+    // calls return in chunks
+    // chunk 1: "tempera"
+    // chunk 2: "ture 23.5 C\r\r\nACK"
+    // chunk 3: " 0\r\r\n"
     private readonly StringBuilder _pending = new();
 
     /// <summary>

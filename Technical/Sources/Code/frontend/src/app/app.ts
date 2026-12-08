@@ -49,7 +49,8 @@ type Tab = 'live' | 'archive' | 'settings';
 export class App {
   private readonly live = inject(LiveDataService);
 
-  protected readonly tab = signal<Tab>('live');
+  // The tabs are not routes. A signal in the shell component holds the current tab, and the template draws the matching view
+  protected readonly tab = signal<Tab>('live'); // default tab is live.
   protected readonly tabs: { id: Tab; label: string; hint: string }[] = [
     { id: 'live', label: 'Live', hint: 'Live graphs, current values, limits and alarms. In Simulation mode the simulation input is here too.' },
     { id: 'archive', label: 'Archive', hint: 'Stored readings of a date and time range, as graphs.' },

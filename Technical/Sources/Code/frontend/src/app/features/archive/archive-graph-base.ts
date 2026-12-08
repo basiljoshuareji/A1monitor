@@ -3,16 +3,16 @@ import { constantLimits, limitSteps, toDisplayPoints } from '../../core/archive-
 import { clampToBounds, isWholeRange } from '../../core/archive-range';
 import { ApiError, ApiService } from '../../core/api.service';
 import { LiveDataService } from '../../core/live-data.service';
-import { ArchiveResult, Quantity } from '../../core/models';
+import { AppSettings, ArchiveResult, Quantity } from '../../core/models';
 import { ViewRange, zoomAround } from '../../core/zoom';
 import { ZoomRequest } from '../live-graphs/monitor-chart.component';
-import { ArchiveStateService } from './archive-state.service';
+import { ArchiveStateService, ThresholdChoice } from './archive-state.service';
 
 /** The point budget of one archive query; the backend reduces the range to about this many points. */
-const pointBudget = 2000;
+const pointBudget = 2000; // 2000 points can be meaningfully plotted in the graph at a time
 
 /** The shortest time range that can be zoomed to, in milliseconds. */
-const minimumSpanMs = 5000;
+const minimumSpanMs = 5000; //5seconds
 
 /** How long to wait after the last zoom or drag before the data is asked for again, in milliseconds. */
 const reloadDelayMs = 200;
@@ -35,9 +35,13 @@ const reloadDelayMs = 200;
 /// backend decides every colour. The two dashed limit lines are straight when the limits never changed
 /// in the view, and follow the stored limits as steps when they did. This base never compares a value with a limit. A subclass only
 /// names its quantity, title and unit; the template is the shared archive-graph-card.html.
+/// When the Archive tab is left, the card keeps its view and its last answer in ArchiveStateService;
+/// when the tab is opened again it shows them at once and asks the backend only if the answer no
+/// longer fits (another view, limit choice or, with the current limits, other saved limits).
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
-@Directive()
+@Directive() // marks a class as an angular base class that others can import from
+
 export abstract class ArchiveGraphBase implements OnDestroy {
   protected readonly state = inject(ArchiveStateService);
   private readonly api = inject(ApiService);
@@ -77,13 +81,24 @@ export abstract class ArchiveGraphBase implements OnDestroy {
   private lastBounds: ViewRange | null = null;
   private requestNumber = 0;
   private reloadTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The view, limit choice and settings that the shown answer was loaded with. */
+  private loadedFor: ViewRange | null = null;
+  private loadedThresholds: ThresholdChoice = 'stored';
+  private loadedSettings: AppSettings | null = null;
+  /** True until the effect has run once. */
+  private firstRun = true;
 
   /// <summary>
-  /// Creates the card. Whenever the chosen range, the limit choice or (with the current limits) the
-  /// saved limits change, the graph asks for its data.
+  /// Creates the card. A graph that was shown before comes back with its zoom and its last answer.
+  /// Whenever the chosen range, the limit choice or (with the current limits) the saved limits
+  /// change, the graph asks for its data.
   /// </summary>
   /// <returns>Nothing.</returns>
   /// <Exceptions>None.</Exceptions>
+  /// <remarks>
+  /// The kept state is read in the first run of the effect, not here: the subclass sets its
+  /// quantity only after this constructor has finished, and the effect first runs after that.
+  /// </remarks>
   constructor() {
     effect(() => {
       const bounds = this.state.bounds();
@@ -93,12 +108,17 @@ export abstract class ArchiveGraphBase implements OnDestroy {
         this.live.settings();
       }
       untracked(() => {
+        const restoring = this.firstRun && this.restore();
+        this.firstRun = false;
         if (bounds === null) {
           return;
         }
         if (bounds !== this.lastBounds) {
           this.lastBounds = bounds;
           this.view.set(bounds);
+        } else if (restoring && this.answerStillFits()) {
+          // Back on the tab and nothing changed: show the kept answer without a new query.
+          return;
         }
         void this.load();
       });
@@ -106,7 +126,8 @@ export abstract class ArchiveGraphBase implements OnDestroy {
   }
 
   /// <summary>
-  /// Stops a waiting reload and ignores an answer that is still on its way.
+  /// Stops a waiting reload, ignores an answer that is still on its way, and keeps what the graph
+  /// shows, so it comes back as it was when the Archive tab is opened again.
   /// </summary>
   /// <returns>Nothing.</returns>
   /// <Exceptions>None.</Exceptions>
@@ -115,6 +136,54 @@ export abstract class ArchiveGraphBase implements OnDestroy {
     if (this.reloadTimer !== null) {
       clearTimeout(this.reloadTimer);
     }
+    const view = this.view();
+    if (this.lastBounds !== null && view !== null) {
+      // saves the points in result, to draw from when tab is reopened
+      this.state.remember(this.quantity, {
+        bounds: this.lastBounds,
+        view,
+        result: this.result(),
+        loadedFor: this.loadedFor,
+        loadedThresholds: this.loadedThresholds,
+        loadedSettings: this.loadedSettings,
+      });
+    }
+  }
+
+  /// <summary>
+  /// Tells whether the kept answer still matches what the graph must show: the same view, the same
+  /// limit choice and, with the current limits, the same saved settings. An answer that was still
+  /// on its way, or a reload that was still waiting, when the tab was left does not match.
+  /// </summary>
+  /// <returns>True when the kept answer can be shown as it is.</returns>
+  /// <Exceptions>None.</Exceptions>
+  private answerStillFits(): boolean {
+    const thresholds = this.state.thresholds();
+    return (
+      this.loadedFor !== null &&
+      this.loadedFor === this.view() &&
+      this.loadedThresholds === thresholds &&
+      (thresholds === 'stored' || this.loadedSettings === this.live.settings())
+    );
+  }
+
+  /// <summary>
+  /// Brings back the zoom and the last answer that this graph had when the Archive tab was left.
+  /// </summary>
+  /// <returns>True when there was a kept state; false when the graph is shown for the first time.</returns>
+  /// <Exceptions>None.</Exceptions>
+  private restore(): boolean {
+    const memory = this.state.recall(this.quantity);
+    if (memory === null) {
+      return false;
+    }
+    this.lastBounds = memory.bounds;
+    this.view.set(memory.view);
+    this.result.set(memory.result);
+    this.loadedFor = memory.loadedFor;
+    this.loadedThresholds = memory.loadedThresholds;
+    this.loadedSettings = memory.loadedSettings;
+    return true;
   }
 
   /// <summary>
@@ -207,12 +276,17 @@ export abstract class ArchiveGraphBase implements OnDestroy {
       this.reloadTimer = null;
     }
     const request = ++this.requestNumber;
+    const thresholds = this.state.thresholds();
+    const settings = this.live.settings();
     this.loading.set(true);
     this.state.serverErrors.set([]);
     try {
-      const answer = await this.api.getArchive(new Date(view.from), new Date(view.to), pointBudget, this.state.thresholds());
+      const answer = await this.api.getArchive(new Date(view.from), new Date(view.to), pointBudget, thresholds);
       if (request === this.requestNumber) {
         this.result.set(answer);
+        this.loadedFor = view;
+        this.loadedThresholds = thresholds;
+        this.loadedSettings = settings;
       }
     } catch (error) {
       if (request === this.requestNumber) {
