@@ -36,11 +36,6 @@ main > * {
   flex-shrink: 0;
 }
 
-/* The Settings page keeps its natural height and scrolls inside main. */
-.page {
-  flex: none;
-}
-
 /* Alarms are pop-up boxes over the page at the top right; they take no room in the layout. */
 .alarm-popups {
   position: absolute;

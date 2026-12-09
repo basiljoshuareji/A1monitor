@@ -35,7 +35,7 @@ import { ArchiveTemperatureGraphComponent } from './archive-temperature-graph.co
     <aside class="panel">
       <app-archive-range-panel />
       @if (state.thresholds() === 'current') {
-        <app-threshold-panel [showRate]="false" />
+        <app-threshold-panel [showRate]="false" [showReset]="false" />
       }
     </aside>
   `,

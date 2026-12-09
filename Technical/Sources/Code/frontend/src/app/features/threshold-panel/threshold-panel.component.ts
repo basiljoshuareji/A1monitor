@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { LiveDataService } from '../../core/live-data.service';
 import { validateThresholds } from '../../core/validation';
 
@@ -16,7 +16,10 @@ import { validateThresholds } from '../../core/validation';
 /// (1 to 5 seconds) is saved as soon as it is chosen and takes effect on the next reading,
 /// without a restart. The card is used on the Live tab and, without the rate (showRate is false),
 /// on the Archive tab while the user colours the archive with the current limits; both cards show
-/// and change the same saved limits.
+/// and change the same saved limits. At the bottom of the Live tab's card is Reset to defaults
+/// (FR-CFG-03): it asks for a confirmation in a dialog first, because it also changes the reading
+/// rate and the two graph windows, and keeps the port settings. The Archive tab's card hides it
+/// (showReset is false).
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
 @Component({
@@ -79,7 +82,25 @@ import { validateThresholds } from '../../core/validation';
           </select>
         </label>
       }
+
+      @if (showReset()) {
+        <div class="defaults">
+          <p class="muted small">Reset the limits, the reading rate and the two graph windows to their built-in values. The port settings stay as they are.</p>
+          <button type="button" (click)="askReset()" title="Ask for confirmation, then restore the limits, the reading rate and the two graph windows to their defaults.">Reset to defaults</button>
+        </div>
+      }
     </section>
+
+    @if (showReset()) {
+      <dialog #confirm aria-labelledby="confirm-title">
+        <h2 id="confirm-title">Reset to defaults?</h2>
+        <p>The limits, the reading rate and the two graph windows will go back to their defaults. The port settings are kept. This cannot be undone.</p>
+        <div class="buttons">
+          <button type="button" (click)="cancelReset()">Cancel</button>
+          <button type="button" class="primary" (click)="confirmReset()">Reset</button>
+        </div>
+      </dialog>
+    }
   `,
   styles: `
     .small {
@@ -122,6 +143,24 @@ import { validateThresholds } from '../../core/validation';
       padding-top: 0.6rem;
       display: flex;
     }
+    .defaults {
+      border-top: 1px solid var(--border);
+      margin-top: 0.75rem;
+      padding-top: 0.6rem;
+    }
+    dialog {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      max-width: 28rem;
+    }
+    dialog::backdrop {
+      background: rgb(20 30 45 / 40%);
+    }
+    .buttons {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.5rem;
+    }
   `,
 })
 export class ThresholdPanelComponent {
@@ -129,6 +168,11 @@ export class ThresholdPanelComponent {
 
   /** False hides the reading rate (the Archive tab has no reading rate). */
   readonly showRate = input(true);
+  /** False hides Reset to defaults (it belongs to the Live tab's card only). */
+  readonly showReset = input(true);
+
+  /** The confirmation dialog of Reset to defaults; absent while showReset is false. */
+  private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('confirm');
 
   protected readonly tLow = signal('');
   protected readonly tHigh = signal('');
@@ -231,6 +275,38 @@ export class ThresholdPanelComponent {
   /// <Exceptions>None; a failure is shown as a notice.</Exceptions>
   protected async changeRate(event: Event): Promise<void> {
     const result = await this.live.applyRate(Number((event.target as HTMLSelectElement).value));
+    if (!result.ok) {
+      this.live.addNotice('Warning', result.errors.join(' '));
+    }
+  }
+
+  /// <summary>
+  /// Opens the confirmation dialog of Reset to defaults.
+  /// </summary>
+  /// <returns>Nothing.</returns>
+  /// <Exceptions>None.</Exceptions>
+  protected askReset(): void {
+    this.dialog()?.nativeElement.showModal();
+  }
+
+  /// <summary>
+  /// Closes the dialog without changing anything.
+  /// </summary>
+  /// <returns>Nothing.</returns>
+  /// <Exceptions>None.</Exceptions>
+  protected cancelReset(): void {
+    this.dialog()?.nativeElement.close();
+  }
+
+  /// <summary>
+  /// Closes the dialog and restores the defaults. The fields follow the new settings by themselves,
+  /// so a reset that worked shows no message; only a failure is shown.
+  /// </summary>
+  /// <returns>A promise that finishes when the answer arrived.</returns>
+  /// <Exceptions>None; a failure is shown as a notice.</Exceptions>
+  protected async confirmReset(): Promise<void> {
+    this.dialog()?.nativeElement.close();
+    const result = await this.live.resetSettings();
     if (!result.ok) {
       this.live.addNotice('Warning', result.errors.join(' '));
     }

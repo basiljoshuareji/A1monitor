@@ -47,7 +47,6 @@ export class LiveDataService {
   readonly connection = signal<ConnectionStatus>({ state: 'Disconnected', mode: 'Unknown', portName: null, message: null, deviceAnswering: true });
   readonly settings = signal<AppSettings | null>(null);
   readonly limits = signal<SettingsLimits | null>(null);
-  readonly settingsWarning = signal<string | null>(null);
   readonly latest = signal<Sample | null>(null);
   readonly activeAlarms = signal<AlarmEvent[]>([]);
   readonly alarmHistory = signal<AlarmEvent[]>([]);
@@ -208,8 +207,8 @@ export class LiveDataService {
   addNotice(level: NoticeLevel, message: string): void {
     const id = ++this.noticeCounter;
     this.notices.update((list) => [...list.filter((n) => n.message !== message), { id, level, message }].slice(-4));
-    if (level === 'Info') {
-      setTimeout(() => this.dismissNotice(id), 8000);
+    if (level === 'Info' || level ==="Warning") {
+      setTimeout(() => this.dismissNotice(id), 5000);
     }
   }
 
@@ -257,7 +256,10 @@ export class LiveDataService {
     const response = await this.api.getSettings();
     this.settings.set(response.settings);
     this.limits.set(response.limits);
-    this.settingsWarning.set(response.warning);
+    if (response.warning) {
+      // The settings file was missing or damaged: a banner on every tab until the user dismisses it (FR-CFG-06).
+      this.addNotice('Warning', response.warning);
+    }
 
     const live = await this.api.getLiveState();
     this.connection.set(live.connection);

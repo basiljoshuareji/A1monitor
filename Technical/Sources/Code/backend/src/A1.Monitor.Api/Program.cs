@@ -82,7 +82,8 @@ try
 
     // Data
     services.AddDbContextFactory<MonitorDbContext>(options => options.UseSqlServer(connectionString));
-    services.AddSingleton<ISampleRepository, SampleRepository>(); //This tells the container to create one SampleRepository and give it to anything that asks for an ISampleRepository
+    services.AddSingleton<ISampleRepository, SampleRepository>(); //This tells the container to create one SampleRepository 
+    // and give it to anything that asks for an ISampleRepository
     services.AddSingleton<IAlarmRepository, AlarmRepository>();
 
     // Settings, alarms and live state
@@ -113,6 +114,7 @@ try
         sp.GetRequiredService<SettingsService>(),
         sp.GetRequiredService<ILiveNotifier>(),
         sp.GetRequiredService<Serilog.ILogger>(),
+        //When a command gets no reply within 1 s, RunCycleAsync counts a timeout 
         TimeSpan.FromMilliseconds(builder.Configuration.GetValue("Device:ReplyTimeoutMs", 1000))));
     services.AddSingleton<AlarmService>();
     services.AddSingleton<ArchiveService>();

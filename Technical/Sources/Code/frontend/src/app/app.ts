@@ -6,17 +6,16 @@ import { ArchiveComponent } from './features/archive/archive.component';
 import { ConnectionPanelComponent } from './features/connection-panel/connection-panel.component';
 import { CurrentValuesComponent } from './features/current-values/current-values.component';
 import { LiveGraphsComponent } from './features/live-graphs/live-graphs.component';
-import { SettingsViewComponent } from './features/settings-view/settings-view.component';
 import { SimulationPanelComponent } from './features/simulation-panel/simulation-panel.component';
 import { ThresholdPanelComponent } from './features/threshold-panel/threshold-panel.component';
 import { BuzzerIconComponent } from './shared/buzzer-icon.component';
 
-type Tab = 'live' | 'archive' | 'settings';
+type Tab = 'live' | 'archive';
 
 //////////////////////////////////////////////////////////////////////////
 /// <summary>
 /// The application shell: the top bar with the connection controls, the notices, the alarm
-/// pop-ups (and, in the same place and in amber, the pop-up for a device that does not answer) and the tabs Live, Archive and Settings (NFR-USE-03).
+/// pop-ups (and, in the same place and in amber, the pop-up for a device that does not answer) and the tabs Live and Archive (NFR-USE-03).
 /// </summary>
 /// <remarks>
 /// Layout: connection, mode and status at the top, the live graphs in the centre, current values, limits
@@ -24,7 +23,9 @@ type Tab = 'live' | 'archive' | 'settings';
 /// the first card beside the graphs, above the current values (there is no Simulation tab). An alarm shows as a pop-up box at the top right, over the page, on
 /// every tab while the alarm is active and the user has not pressed OK; the page itself never
 /// moves. A banner tells the user when the live link to the backend is down. Notices
-/// (for example "the database is not available") can be dismissed. The shell starts the
+/// (for example "the database is not available", or a settings file that was missing or damaged) can be dismissed.
+/// There is no Settings tab: the graph windows are on each graph card, the port settings in the
+/// Port Settings panel at the top, and Reset to defaults at the bottom of the Limits card. The shell starts the
 /// LiveDataService, which loads the saved settings, so the previous session comes back
 /// (NFR-USE-01). Green and red are used only for in range and out of range.
 /// </remarks>
@@ -40,7 +41,6 @@ type Tab = 'live' | 'archive' | 'settings';
     AlarmPanelComponent,
     ArchiveComponent,
     SimulationPanelComponent,
-    SettingsViewComponent,
     BuzzerIconComponent,
   ],
   templateUrl: './app.html',
@@ -54,7 +54,6 @@ export class App {
   protected readonly tabs: { id: Tab; label: string; hint: string }[] = [
     { id: 'live', label: 'Live', hint: 'Live graphs, current values, limits and alarms. In Simulation mode the simulation input is here too.' },
     { id: 'archive', label: 'Archive', hint: 'Stored readings of a date and time range, as graphs.' },
-    { id: 'settings', label: 'Settings', hint: 'Graph windows, port settings and reset to defaults.' },
   ];
 
   protected readonly link = this.live.link;

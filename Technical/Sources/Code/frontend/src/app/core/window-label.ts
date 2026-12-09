@@ -3,8 +3,7 @@
 /// Writes the length of a live graph window in words, for the drop-downs.
 /// </summary>
 /// <remarks>
-/// Shared by the "Show the last" control on the Live tab and the graph window choices on
-/// the Settings tab, so both say the same. Pure logic.
+/// Used by the "Show the last" control on each live graph card. Pure logic.
 /// </remarks>
 //////////////////////////////////////////////////////////////////////////
 

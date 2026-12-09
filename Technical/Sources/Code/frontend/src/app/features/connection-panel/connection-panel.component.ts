@@ -15,8 +15,8 @@ const baudRates = [9600, 19200, 38400, 57600, 115200];
 /// used on connect; they start with the values saved from the last session. They change rarely, so
 /// they are in the Port Settings panel, which is closed on load; the choices are kept while it is
 /// closed. The mode switch and the status chip are together at the right end of the bar, the mode
-/// switch just before the status. While connected the Port Settings button stays but is disabled (and an open panel
-/// closes), until the user disconnects; its tooltip then points to the Settings tab, where the saved values can be read.
+/// switch just before the status. While connected the Port Settings panel can still be opened (and an open panel
+/// stays open), but it is read-only: its fields are greyed out and a line says to disconnect to change them.
 /// Connect, the status and the mode buttons are always visible. The mode switch shows the mode
 /// that the device reports; after every connect that is Runtime. The status is plain block letters
 /// with no container and has two states only: CONNECTED (blue) and DISCONNECTED (grey); connecting, a
@@ -35,12 +35,15 @@ const baudRates = [9600, 19200, 38400, 57600, 115200];
       <div class="left">
       <div class="settings">
         <span [title]="portSettingsHint()">
-          <button type="button" class="toggle" (click)="open.set(!open())" [disabled]="connected()" [attr.aria-expanded]="open()" aria-controls="port-settings-panel">
+          <button type="button" class="toggle" (click)="open.set(!open())" [attr.aria-expanded]="open()" aria-controls="port-settings-panel">
             Port Settings
           </button>
         </span>
         @if (open()) {
           <div class="more" id="port-settings-panel" role="group" aria-label="Port settings">
+            @if (connected()) {
+              <p class="muted note">Connected. Disconnect to change the port settings.</p>
+            }
             <div class="row">
               <label title="The serial port that the device or the simulator is connected to.">
                 Port
@@ -156,6 +159,10 @@ const baudRates = [9600, 19200, 38400, 57600, 115200];
       border-color: var(--accent);
       color: var(--accent);
     }
+    .note {
+      font-size: 0.85rem;
+      margin: 0;
+    }
     .row {
       display: flex;
       align-items: center;
@@ -231,7 +238,7 @@ export class ConnectionPanelComponent {
   protected readonly stopBits = signal<StopBits>('One');
   /** True while a connect, disconnect or mode request is running. */
   protected readonly busy = signal(false); //a double click on connect can't send the same request twice.
-  /** True while the Port Settings panel is open. It is closed on load and while connected. */
+  /** True while the Port Settings panel is open. It is closed on load; while connected it is read-only. */
   protected readonly open = signal(false);
 
   private readonly status = this.live.connection; // conection is "disconnected" by defualt
@@ -250,7 +257,7 @@ export class ConnectionPanelComponent {
   protected readonly canConnect = computed(() => !this.busy() && this.status().state !== 'Connecting' && this.port() !== '');
 
   protected readonly portSettingsHint = computed(() =>
-    this.connected() ? 'Go to settings to see the port settings' : 'Port, baud rate and the other serial port settings.',
+    this.connected() ? 'The port settings of this connection. Disconnect to change them.' : 'Port, baud rate and the other serial port settings.',
   );
 
   protected readonly connectHint = computed(() => {
@@ -277,12 +284,6 @@ export class ConnectionPanelComponent {
   /// <returns>Nothing.</returns>
   /// <Exceptions>None.</Exceptions>
   constructor() {
-    // The panel closes as soon as the connection is made, and cannot be opened until Disconnect.
-    effect(() => {
-      if (this.connected()) {
-        untracked(() => this.open.set(false));
-      }
-    });
     effect(() => {
       const s = this.live.settings();
       if (s !== null) {

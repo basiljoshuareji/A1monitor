@@ -264,7 +264,7 @@ public sealed class DeviceSessionService : IDisposable
         }
 
         _logger.Warning("The device stopped answering; waiting for it to come back.");
-        await PublishStatusAsync();
+        await PublishStatusAsync(); // pushs connectionState over SingalR. The browser then shoes Disconnected
         await RaiseAsync(DeviceStoppedAnswering);
     }
 
@@ -298,7 +298,7 @@ public sealed class DeviceSessionService : IDisposable
             {
                 return true;
             }
-
+            // tries get mode command, if it returns the device is back online. every second
             try
             {
                 mode = await ReadModeAndEnsureRuntimeUnlockedAsync(cancellationToken);

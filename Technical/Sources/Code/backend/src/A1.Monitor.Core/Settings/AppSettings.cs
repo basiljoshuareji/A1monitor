@@ -26,10 +26,10 @@ public class AppSettings
     public int AcquisitionRateSeconds { get; set; } = 1;
 
     /// <summary>Temperature limits in degrees Celsius.</summary>
-    public ThresholdSettings Temperature { get; set; } = new() { Low = 15.0, High = 50.0 };
+    public ThresholdSettings Temperature { get; set; } = new() { Low = 21.0, High = 29.0 };
 
     /// <summary>Pressure limits in mbar.</summary>
-    public ThresholdSettings Pressure { get; set; } = new() { Low = 300.0, High = 1100.0 };
+    public ThresholdSettings Pressure { get; set; } = new() { Low = 450.0, High = 850.0 };
 
 
     /// <summary>Display options.</summary>
