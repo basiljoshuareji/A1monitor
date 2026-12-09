@@ -21,10 +21,10 @@ public class AppSettingsTests
 
         Assert.AreEqual(DeviceMode.Runtime, settings.Mode);
         Assert.AreEqual(1, settings.AcquisitionRateSeconds);
-        Assert.AreEqual(15.0, settings.Temperature.Low);
-        Assert.AreEqual(50.0, settings.Temperature.High);
-        Assert.AreEqual(300.0, settings.Pressure.Low);
-        Assert.AreEqual(1100.0, settings.Pressure.High);
+        Assert.AreEqual(21.0, settings.Temperature.Low);
+        Assert.AreEqual(29.0, settings.Temperature.High);
+        Assert.AreEqual(450.0, settings.Pressure.Low);
+        Assert.AreEqual(850.0, settings.Pressure.High);
         Assert.AreEqual(60, settings.Display.TemperatureWindowMinutes);
         Assert.AreEqual(60, settings.Display.PressureWindowMinutes);
         Assert.AreEqual(9600, settings.Connection.BaudRate);
@@ -44,7 +44,7 @@ public class AppSettingsTests
         first.Temperature.High = 99;
 
         Assert.IsTrue(SettingsValidator.Validate(second).IsValid);
-        Assert.AreEqual(50.0, second.Temperature.High);
+        Assert.AreEqual(29.0, second.Temperature.High);
     }
 
     /// <summary>The range helpers reflect the settings.</summary>
@@ -55,7 +55,7 @@ public class AppSettingsTests
     {
         var settings = AppSettings.Default();
 
-        Assert.AreEqual(new ThresholdRange(15.0, 50.0), settings.TemperatureRange());
-        Assert.AreEqual(new ThresholdRange(300.0, 1100.0), settings.PressureRange());
+        Assert.AreEqual(new ThresholdRange(21.0, 29.0), settings.TemperatureRange());
+        Assert.AreEqual(new ThresholdRange(450.0, 850.0), settings.PressureRange());
     }
 }

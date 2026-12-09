@@ -305,10 +305,10 @@ Example, with field names as proposed (final names in the design document):
 | Setting | Default | Note |
 |---|---|---|
 | Acquisition rate | 1 s | From the PDF (periodic interval of 1 sec). |
-| Temperature low | 15 °C | From the PDF example. |
-| Temperature high | 50 °C | **To confirm.** Not given in the PDF. |
-| Pressure low | 300 hPa | BMP280 measuring range. **Provisional, confirm with firmware.** |
-| Pressure high | 1100 hPa | BMP280 measuring range. **Provisional, confirm with firmware.** |
+| Temperature low | 21 °C | Changed 09-Dec-2026 from 15 °C (the PDF example). |
+| Temperature high | 29 °C | Changed 09-Dec-2026 from 50 °C. Not given in the PDF. |
+| Pressure low | 450 hPa | Changed 09-Dec-2026 from 300 hPa (the BMP280 measuring range). |
+| Pressure high | 850 hPa | Changed 09-Dec-2026 from 1100 hPa (the BMP280 measuring range). |
 | Mode | Runtime | |
 | Baud rate | 9600 | The simulator default. **To confirm** (serial settings). |
 

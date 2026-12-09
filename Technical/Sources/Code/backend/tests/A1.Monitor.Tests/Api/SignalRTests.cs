@@ -156,7 +156,7 @@ public class SignalRTests
         Assert.AreEqual("Runtime", sample.GetProperty("mode").GetString());
         Assert.IsTrue(sample.GetProperty("temperatureInRange").GetBoolean());
         Assert.IsTrue(sample.GetProperty("pressureInRange").GetBoolean());
-        Assert.AreEqual(15.0, sample.GetProperty("tempLow").GetDouble());
+        Assert.AreEqual(21.0, sample.GetProperty("tempLow").GetDouble());
         StringAssert.EndsWith(sample.GetProperty("timestampUtc").GetString()!, "Z");
     }
 
@@ -181,7 +181,7 @@ public class SignalRTests
         Assert.AreEqual("Temperature", started.GetProperty("alarm").GetProperty("quantity").GetString());
         Assert.AreEqual("Low", started.GetProperty("alarm").GetProperty("type").GetString());
         Assert.AreEqual(10.0, started.GetProperty("alarm").GetProperty("value").GetDouble());
-        Assert.AreEqual(15.0, started.GetProperty("alarm").GetProperty("limit").GetDouble());
+        Assert.AreEqual(21.0, started.GetProperty("alarm").GetProperty("limit").GetDouble());
         Assert.AreEqual("Ended", ended.GetProperty("kind").GetString());
         Assert.AreNotEqual(JsonValueKind.Null, ended.GetProperty("alarm").GetProperty("endUtc").ValueKind);
     }
@@ -215,7 +215,7 @@ public class SignalRTests
 
         await Post("/api/settings/reset");
         var reset = await Next("configChanged");
-        Assert.AreEqual(50.0, reset.GetProperty("temperature").GetProperty("high").GetDouble());
+        Assert.AreEqual(29.0, reset.GetProperty("temperature").GetProperty("high").GetDouble());
     }
 
     /// <summary>A disconnect is announced.</summary>

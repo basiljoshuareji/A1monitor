@@ -35,6 +35,8 @@ public sealed class DeviceSessionService : IDisposable
     private readonly ILiveNotifier _notifier;
     private readonly ILogger _logger;
     private readonly TimeSpan _replyTimeout;
+
+    // Its most important rule is that there is exactly one command in flight.
     private readonly SemaphoreSlim _exchangeLock = new(1, 1);
     private readonly object _stateLock = new();
     private TaskCompletionSource<DeviceMessage>? _pending;

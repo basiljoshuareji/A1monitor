@@ -165,6 +165,10 @@ try
     services.AddCors(options => options.AddPolicy(
         "AngularDev",
         policy => policy.WithOrigins("http://localhost:4200").AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+        //a rule that tells browsers which methods are allowed to call the backend.
+
+        // browsers block a page on one origin (http://localhost:4200, the Angular dev server) from calling a 
+        // different origin (http://localhost:5034, the backend) unless the backend explicitly allows it
 
     var app = builder.Build();
 

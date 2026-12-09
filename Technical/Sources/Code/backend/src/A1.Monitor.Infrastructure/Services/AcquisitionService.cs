@@ -226,7 +226,7 @@ public sealed class AcquisitionService : BackgroundService
     }
 
     /// <summary>
-    /// Runs the polling loop until the application stops.
+    /// for the rate to stay steady even though a poll takes 0.2 s. 
     /// </summary>
     /// <returns>A task that finishes when the loop ends.</returns>
     /// <param name="stoppingToken">Signals that the application is stopping.</param>
@@ -309,7 +309,7 @@ public sealed class AcquisitionService : BackgroundService
     }
 
     /// <summary>
-    /// Runs a database save with a short timeout. A failure never reaches the caller (FR-DAT-05).
+    /// Runs a database save with a short timeout. On failure, skip the save, retry every second (FR-DAT-05).
     /// </summary>
     /// <returns>A task that finishes when the save is done, failed or skipped.</returns>
     /// <param name="save">The save to run; it receives a token that is cancelled after the database timeout.</param>

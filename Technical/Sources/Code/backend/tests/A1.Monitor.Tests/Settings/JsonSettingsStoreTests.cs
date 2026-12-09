@@ -170,7 +170,7 @@ public class JsonSettingsStoreTests
 
         Assert.IsTrue(result.UsedDefaults);
         Assert.IsNotNull(result.Warning);
-        Assert.AreEqual(50.0, result.Settings.Temperature.High);
+        Assert.AreEqual(29.0, result.Settings.Temperature.High);
     }
 
     /// <summary>Valid JSON with impossible values is treated like a corrupt file.</summary>
@@ -202,7 +202,7 @@ public class JsonSettingsStoreTests
 
         Assert.IsFalse(result.UsedDefaults);
         Assert.AreEqual(2, result.Settings.AcquisitionRateSeconds);
-        Assert.AreEqual(50.0, result.Settings.Temperature.High);
+        Assert.AreEqual(29.0, result.Settings.Temperature.High);
     }
 
     /// <summary>Reset writes the defaults to the file and returns them (FR-CFG-03).</summary>

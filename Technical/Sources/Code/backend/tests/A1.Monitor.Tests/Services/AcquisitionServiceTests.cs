@@ -127,8 +127,8 @@ public class AcquisitionServiceTests
         Assert.AreEqual(650.0, sample.Pressure, 1e-9);
         Assert.AreEqual(DeviceMode.Runtime, sample.Mode);
         Assert.IsTrue(sample.TemperatureInRange && sample.PressureInRange);
-        Assert.AreEqual(15.0, sample.TempLow);
-        Assert.AreEqual(1100.0, sample.PresHigh);
+        Assert.AreEqual(21.0, sample.TempLow);
+        Assert.AreEqual(850.0, sample.PresHigh);
         Assert.AreEqual(_clock.GetUtcNow().UtcDateTime, sample.TimestampUtc);
         Assert.AreSame(sample, _notifier.Samples.Single());
         Assert.AreSame(sample, _live.Snapshot().LatestSample);
@@ -191,9 +191,9 @@ public class AcquisitionServiceTests
         await DeviceReportsAsync(25, 650);
         Assert.IsTrue(await _service.PollOnceAsync());
 
-        await PollWithAsync(30, 650);
+        await PollWithAsync(27, 650);
 
-        Assert.AreEqual(30.0, _notifier.Samples.Last().Temperature, 1e-9);
+        Assert.AreEqual(27.0, _notifier.Samples.Last().Temperature, 1e-9);
         Assert.IsNotNull(_alarms.Rows.Single().EndUtc);
         Assert.IsEmpty(_live.Snapshot().ActiveAlarms);
     }
@@ -282,7 +282,7 @@ public class AcquisitionServiceTests
         Assert.AreEqual(AlarmQuantity.Temperature, row.Quantity);
         Assert.AreEqual(AlarmType.High, row.Type);
         Assert.AreEqual(55.0, row.Value);
-        Assert.AreEqual(50.0, row.Limit);
+        Assert.AreEqual(29.0, row.Limit);
         Assert.IsNull(row.EndUtc);
         Assert.AreEqual(AlarmChangeKind.Started, _notifier.Alarms.Single().Kind);
         Assert.HasCount(1, _live.Snapshot().ActiveAlarms);
@@ -300,7 +300,7 @@ public class AcquisitionServiceTests
 
         var row = _alarms.Rows.Single();
         Assert.AreEqual(AlarmType.Low, row.Type);
-        Assert.AreEqual(15.0, row.Limit);
+        Assert.AreEqual(21.0, row.Limit);
     }
 
     /// <summary>When the value comes back in range the alarm ends, with its end time, in the database and on screen.</summary>
@@ -313,7 +313,7 @@ public class AcquisitionServiceTests
         await PollWithAsync(55, 650);
         _clock.Advance(TimeSpan.FromSeconds(3));
 
-        await PollWithAsync(30, 650);
+        await PollWithAsync(27, 650);
 
         var row = _alarms.Rows.Single();
         Assert.AreEqual(_clock.GetUtcNow().UtcDateTime, row.EndUtc);

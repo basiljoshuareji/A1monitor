@@ -61,8 +61,8 @@ public class SampleBuilderTests
     [DataRow(55.0, 650.0, false, true)]
     [DataRow(25.0, 250.0, true, false)]
     [DataRow(25.0, 1150.0, true, false)]
-    [DataRow(15.0, 300.0, true, true)]
-    [DataRow(50.0, 1100.0, true, true)]
+    [DataRow(21.0, 450.0, true, true)]
+    [DataRow(29.0, 850.0, true, true)]
     public void Flags_FollowTheLimits(double temperature, double pressure, bool temperatureOk, bool pressureOk)
     {
         var sample = SampleBuilder.Build(Now, temperature, pressure, DeviceMode.Runtime, AppSettings.Default());

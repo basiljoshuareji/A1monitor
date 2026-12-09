@@ -304,8 +304,8 @@ public class ApiTests
 
         Assert.AreEqual(JsonValueKind.Null, response.GetProperty("warning").ValueKind);
         Assert.AreEqual(1, settings.GetProperty("acquisitionRateSeconds").GetInt32());
-        Assert.AreEqual(15.0, settings.GetProperty("temperature").GetProperty("low").GetDouble());
-        Assert.AreEqual(1100.0, settings.GetProperty("pressure").GetProperty("high").GetDouble());
+        Assert.AreEqual(21.0, settings.GetProperty("temperature").GetProperty("low").GetDouble());
+        Assert.AreEqual(850.0, settings.GetProperty("pressure").GetProperty("high").GetDouble());
         Assert.AreEqual("Runtime", settings.GetProperty("mode").GetString());
         Assert.AreEqual(60, settings.GetProperty("display").GetProperty("temperatureWindowMinutes").GetInt32());
         Assert.AreEqual(60, settings.GetProperty("display").GetProperty("pressureWindowMinutes").GetInt32());
@@ -359,7 +359,7 @@ public class ApiTests
         AssertFriendlyProblem(problem, 400);
         Assert.AreEqual("The low temperature limit must be lower than the high temperature limit.", problem.GetProperty("errors")[0].GetString());
         var settings = (await GetJson("/api/settings")).GetProperty("settings");
-        Assert.AreEqual(15.0, settings.GetProperty("temperature").GetProperty("low").GetDouble());
+        Assert.AreEqual(21.0, settings.GetProperty("temperature").GetProperty("low").GetDouble());
         Assert.IsFalse(File.Exists(_factory.SettingsPath));
     }
 
@@ -555,7 +555,7 @@ public class ApiTests
         Assert.AreEqual("Temperature", alarm.GetProperty("quantity").GetString());
         Assert.AreEqual("High", alarm.GetProperty("type").GetString());
         Assert.AreEqual(55.0, alarm.GetProperty("value").GetDouble());
-        Assert.AreEqual(50.0, alarm.GetProperty("limit").GetDouble());
+        Assert.AreEqual(29.0, alarm.GetProperty("limit").GetDouble());
         var id = alarm.GetProperty("id").GetInt64();
         Assert.IsGreaterThan(0, id);
 
@@ -567,7 +567,7 @@ public class ApiTests
         Assert.IsTrue((await GetJson("/api/alarms/active"))[0].GetProperty("acknowledged").GetBoolean());
         Assert.IsTrue((await GetJson("/api/alarms"))[0].GetProperty("acknowledged").GetBoolean());
 
-        await Send(HttpMethod.Post, "/api/simulation/input", new { temperature = 30, pressure = 650 });
+        await Send(HttpMethod.Post, "/api/simulation/input", new { temperature = 27, pressure = 650 });
         await TakeReadingAsync();
         Assert.AreEqual(0, (await GetJson("/api/alarms/active")).GetArrayLength());
         var ended = (await GetJson("/api/alarms"))[0];

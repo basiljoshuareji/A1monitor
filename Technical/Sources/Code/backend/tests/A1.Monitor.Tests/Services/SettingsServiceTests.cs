@@ -39,7 +39,7 @@ public class SettingsServiceTests
     {
         Assert.IsNull(_service.LoadWarning);
         Assert.AreEqual(1, _service.Current.AcquisitionRateSeconds);
-        Assert.AreEqual(50.0, _service.Current.Temperature.High);
+        Assert.AreEqual(29.0, _service.Current.Temperature.High);
     }
 
     /// <summary>A corrupt file gives a warning that the UI can show (FR-CFG-06).</summary>
@@ -117,7 +117,7 @@ public class SettingsServiceTests
 
         Assert.AreEqual("The low temperature limit must be lower than the high temperature limit.", error.Errors[0]);
         Assert.AreEqual(0, _store.SaveCount);
-        Assert.AreEqual(15.0, _service.Current.Temperature.Low);
+        Assert.AreEqual(21.0, _service.Current.Temperature.Low);
         Assert.IsEmpty(_changes);
     }
 
@@ -262,7 +262,7 @@ public class SettingsServiceTests
         copy.Temperature.High = 99;
         copy.AcquisitionRateSeconds = 4;
 
-        Assert.AreEqual(50.0, _service.Current.Temperature.High);
+        Assert.AreEqual(29.0, _service.Current.Temperature.High);
         Assert.AreEqual(1, _service.Current.AcquisitionRateSeconds);
     }
 

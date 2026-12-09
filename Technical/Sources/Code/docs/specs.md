@@ -77,8 +77,8 @@ PC software to connect to a monitoring device (BMP280 pressure, PT1000 temperatu
 |---|---|
 | Acquisition rate | 1 s (allowed 1 to 5 s) |
 | Live graph windows (temperature graph and pressure graph, each) | 1 h (options 30 min, 1 h, 3 h) |
-| Temperature low / high | 15 °C (from PDF) / 50 °C (to confirm) |
-| Pressure low / high | 300 hPa / 1100 hPa (BMP280 range; provisional) |
+| Temperature low / high | 21 °C / 29 °C (changed 09-Dec-2026 from 15 / 50 °C) |
+| Pressure low / high | 450 hPa / 850 hPa (changed 09-Dec-2026 from 300 / 1100 hPa) |
 | Mode | Runtime |
 | Baud rate | 9600 (the simulator default; to confirm) |
 
@@ -143,7 +143,7 @@ The old placeholder (`DATA,...` pushed every second, `SET TEMP_LOW`, `GET CFG`) 
 ## Backend foundation (Phase 2, built 02-Dec-2026)
 - **Layout:** `backend/A1.Monitor.sln` with `src/A1.Monitor.Core` (no dependencies), `src/A1.Monitor.Infrastructure`, `src/A1.Monitor.Api`, `tests/A1.Monitor.Tests` (MSTest 4).
 - **Sensor ranges used for validation (provisional, decided by the software team, please confirm):** temperature -50 to 150 C (a working range for the PT1000; the requirements give none), pressure 300 to 1100 mbar (BMP280), rate 1 to 5 s. They are constants in `SensorLimits` (Core).
-- **Defaults implemented:** rate 1 s, temperature 15 / 50 C, pressure 300 / 1100 mbar, graph windows 60 min, serial 9600 8N1.
+- **Defaults implemented:** rate 1 s, temperature 21 / 29 C, pressure 450 / 850 mbar (since 09-Dec-2026; they were 15 / 50 C and 300 / 1100 mbar), graph windows 60 min, serial 9600 8N1.
 - **Settings file:** `%APPDATA%\A1Monitor\settings.json`, camelCase, enums as text, atomic write; a missing file is a normal first run, a corrupt or invalid file gives the defaults and a warning.
 - **Connection string:** user secrets key `ConnectionStrings:Monitor` (or the environment variable `ConnectionStrings__Monitor`). Set it with `dotnet user-secrets set "ConnectionStrings:Monitor" "<value>" --project backend/src/A1.Monitor.Api`.
 - **Commands:** build `dotnet build backend`; test `dotnet test backend`; new migration `dotnet ef migrations add <Name> --project backend/src/A1.Monitor.Infrastructure --startup-project backend/src/A1.Monitor.Api --output-dir Data/Migrations`; apply `dotnet ef database update` with the same projects. The backend also migrates at start-up. Run `dotnet run --project backend/src/A1.Monitor.Api` (set `ASPNETCORE_ENVIRONMENT=Development` to load user secrets).
